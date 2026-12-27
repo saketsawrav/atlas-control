@@ -29,7 +29,7 @@ The report holds the system check, your settings, hardware details and the lates
 
 ## The plugin doesn't open
 
-Run this in a terminal, and attach the file it makes to a [new issue](https://github.com/SafetZahirovic/atlas-control/issues/new/choose):
+Run this in a terminal, and attach the file it makes to a [new issue](https://github.com/saketsawrav/atlas-control/issues/new/choose):
 
 ```bash
 bash -c '{ head -4 /etc/os-release; uname -r; cd ~/homebrew/logs/"Atlas Control" && { cat system-check.txt; ls -t *.log | head -4 | while read -r f; do echo "== $f"; tail -n 60 "$f"; done; }; echo "== Decky"; journalctl -u plugin_loader -b -o cat --no-pager | grep -v -e inotify -e wsrouter | tail -n 200; } 2>&1 | sed "s/$USER/USER/g" > ~/atlas-report.txt; echo "Saved: ~/atlas-report.txt"'

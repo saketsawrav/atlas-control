@@ -2,13 +2,12 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
-## 0.42.100
+## 0.42.200
 
-First version of this fork, based on 0.42.1.
-
+- First release of this fork: version 0.42.1 of Atlas Control, with the additions in FORK.md.
 - New in Power: **Lowest graphics clock**, also for a single game. For games whose frame rate dips every few seconds although there is power to spare. Tried with Hogwarts Legacy on one Atlas.
 - New in System, under Sleep, all off by default: **Power light off**, **Volume buttons don't wake**, and **Deeper sleep** without the USB-C driver that keeps disturbing it.
-- Updates and feedback use this fork.
+- New versions of the original plugin now arrive here by themselves.
 
 ## 0.42.1
 

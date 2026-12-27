@@ -5,6 +5,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch: # with a tag, from follow-upstream.yml
 
 permissions:
   contents: write # to create the release
@@ -46,6 +47,7 @@ jobs:
         run: |
           npx tsc --noEmit
           pipx run pyflakes==4.1.0 main.py py_modules/*.py
+          python3 tests/test_fork.py
 
       - name: Check that the SteamOS drivers belong to the source
         run: sha256sum -c steamos/drivers.sha256

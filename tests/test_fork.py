@@ -1,0 +1,164 @@
+"""Checks what this fork adds, with made-up device files. Run: python3 tests/test_fork.py"""
+import asyncio
+import logging
+import os
+import sys
+import tempfile
+import types
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [ROOT, os.path.join(ROOT, "py_modules")]
+sys.dont_write_bytecode = True
+decky = types.ModuleType("decky")
+decky.logger = logging.getLogger("test")
+decky.logger.disabled = True
+sys.modules["decky"] = decky
+
+import atlas_power as power  # noqa: E402
+import atlas_profile as profile  # noqa: E402
+import atlas_quiet_sleep as quiet  # noqa: E402
+import atlas_sleep_signal as signal  # noqa: E402
+import atlas_update as update  # noqa: E402
+import main  # noqa: E402
+
+GAME = 990080
+
+
+def write(path, value):
+    with open(path, "w") as f:
+        f.write(str(value))
+
+
+def read(path):
+    with open(path) as f:
+        return f.read()
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+        p = self.plugin = main.Plugin()
+        p.path, p.supported, p.lowest, p.clock_error = f"{self.folder}/settings.json", True, False, None
+        p.lock, p.quiet_lock, p.quiet_errors = asyncio.Lock(), asyncio.Lock(), {}
+        p.away, p.dock = types.SimpleNamespace(home=False), types.SimpleNamespace(docked=False)
+        p.settings = {"gpu_min": 0, "gpu_before": None, "mode": "custom", "keep": True, "boot": None, "home_quiet": True,
+                      "dock": {"mode": None}, "custom": {"watts": 18, "boost": 21, "speed": "balanced"}, "fan": "auto",
+                      "profiles": {str(GAME): {"on": True, "own": {"gpu_min": 2000}}}, "hibernate": 0, "quiet_sleep": dict(quiet.OFF)}
+
+
+class LowestClock(Case):
+    def setUp(self):
+        super().setUp()
+        write(f"{self.folder}/min_freq", 1000)
+        write(f"{self.folder}/max_freq", 2300)
+        before = power._clock_folder
+        power._clock_folder = lambda: self.folder
+        self.addCleanup(setattr, power, "_clock_folder", before)
+
+    def clock(self, **changes):
+        for name, value in changes.items():
+            setattr(self.plugin, name, value)
+        self.plugin._keep_clock()
+        return int(read(f"{self.folder}/min_freq"))
+
+    def test_only_during_the_game(self):
+        self.assertEqual(self.clock(), 1000)
+        self.assertEqual(self.clock(game=GAME), 2000)
+        self.assertEqual(self.clock(game=None), 1000)
+        self.assertIsNone(self.plugin.settings["gpu_before"])
+
+    def test_rests_in_the_menu_and_with_the_screen_off(self):
+        self.clock(game=GAME)
+        self.plugin.away.home = True
+        self.assertEqual(self.clock(), 1000)
+        self.plugin.away.home = False
+        self.assertEqual(self.clock(), 2000)
+        self.assertEqual(self.clock(lowest=True), 1000)
+
+    def test_goes_back_when_the_plugin_stops(self):
+        self.clock(game=GAME)
+        self.plugin._keep_clock(True)
+        self.assertEqual(int(read(f"{self.folder}/min_freq")), 1000)
+
+    def test_restart_forgets_the_old_value(self):
+        self.clock(game=GAME)
+        self.plugin.settings["gpu_before"]["boot"] = "another"
+        write(f"{self.folder}/min_freq", 900)
+        self.assertEqual(self.clock(game=None), 900)
+
+    def test_never_above_the_highest_clock(self):
+        write(f"{self.folder}/max_freq", 1500)
+        self.assertEqual(self.clock(game=GAME), 1500)
+
+    def test_choices(self):
+        self.assertTrue(asyncio.run(self.plugin.set_gpu_min(1800))["ok"])
+        self.assertEqual(self.clock(), 1800)
+        self.assertFalse(asyncio.run(self.plugin.set_gpu_min(5000))["ok"])
+        stored = {"1": {"on": True, "own": {"gpu_min": 2000}}, "2": {"on": True, "own": {"gpu_min": 77}}}
+        cleaned = profile.clean(stored, ("custom",), ("auto",), lambda v: v)
+        self.assertEqual([cleaned[a]["own"] for a in "12"], [{"gpu_min": 2000}, {}])
+        self.assertEqual(profile.groups({"gpu_min": 2000}), ["clock"])
+
+
+class QuietSleep(Case):
+    def setUp(self):
+        super().setUp()
+        f = self.folder
+        places = {"FOLDER": f"{f}/run", "UNITS": f"{f}/units", "WANTS": f"{f}/units/wants", "VOLUME": f"{f}/wakeup", "OLD": f"{f}/old",
+                  "MODULE": f"{f}/module", "tool": self.tool, "known": lambda: True}
+        for name, value in places.items():
+            self.addCleanup(setattr, quiet, name, getattr(quiet, name))
+            setattr(quiet, name, value)
+        write(quiet.VOLUME, "enabled")
+        os.mkdir(quiet.MODULE)
+        self.calls, self.link = [], f"{quiet.WANTS}/{quiet.UNIT}"
+
+    def tool(self, *command):
+        self.calls.append(command)
+        if command[0] == "modprobe":
+            (os.rmdir if "-r" in command else os.mkdir)(quiet.MODULE)
+
+    def set(self, name, on):
+        return asyncio.run(self.plugin.set_quiet_sleep(name, on))["ok"]
+
+    def test_light(self):
+        self.assertTrue(self.set("light", True))
+        self.assertIn("signal.py sleep", read(self.link))
+        self.assertEqual(read(f"{quiet.FOLDER}/signal.py"), read(signal.__file__))
+        count = len(self.calls)
+        self.plugin._quiet_again()
+        self.assertEqual(len(self.calls), count)
+        self.assertTrue(self.set("light", False))
+        self.assertFalse(os.path.lexists(self.link) or os.path.exists(quiet.FOLDER))
+
+    def test_light_not_with_hibernation(self):
+        self.set("light", True)
+        self.plugin.settings["hibernate"] = 30
+        self.plugin._quiet_again()
+        self.assertFalse(os.path.lexists(self.link))
+        self.assertFalse(self.set("light", True))
+
+    def test_light_not_twice(self):
+        write(quiet.OLD, "")
+        self.assertFalse(self.set("light", True))
+
+    def test_volume_and_driver(self):
+        for on in (True, False):
+            self.assertTrue(self.set("volume", on) and self.set("usbc", on))
+            self.assertEqual(read(quiet.VOLUME), "disabled" if on else "enabled")
+            self.assertEqual(os.path.isdir(quiet.MODULE), not on)
+
+    def test_unknown(self):
+        self.assertFalse(self.set("nonsense", True))
+
+
+class Fork(unittest.TestCase):
+    def test_updates_come_from_here(self):
+        self.assertEqual(update.REPO, "saketsawrav/atlas-control")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -3,11 +3,11 @@
 # Atlas Control
 
 > [!NOTE]
-> This is a fork of [SafetZahirovic/atlas-control](https://github.com/SafetZahirovic/atlas-control) by Safet, who made nearly all of it. It adds a lowest graphics clock and three sleep fixes, see the [changelog](CHANGELOG.md). Please report problems with this version here and not there.
+> This is a fork of [SafetZahirovic/atlas-control](https://github.com/SafetZahirovic/atlas-control) by Safet, who made nearly all of it. [What this fork adds](FORK.md). Please report problems with this version here and not there.
 
 A [Decky Loader](https://decky.xyz) plugin for the **Acer Predator Atlas 8 (PA08-I51)** on Linux: power, fans, screen, lights, buttons, sleep and OptiScaler, all in Steam's quick access menu.
 
-**[Download the latest version](https://github.com/SafetZahirovic/atlas-control/releases/latest)** · [Changelog](CHANGELOG.md) · [Report a problem](docs/help.md#report-a-problem)
+**[Download the latest version](https://github.com/saketsawrav/atlas-control/releases/latest)** · [Changelog](CHANGELOG.md) · [Report a problem](docs/help.md#report-a-problem)
 
 > [!NOTE]
 > **This is a beta.** Until version 1.0, things can still change or break. It is made and tested on Bazzite. SteamOS and CachyOS need testers.
@@ -34,7 +34,7 @@ A [Decky Loader](https://decky.xyz) plugin for the **Acer Predator Atlas 8 (PA08
 
 You need [Decky Loader](https://decky.xyz).
 
-1. Download the zip from the [latest release](https://github.com/SafetZahirovic/atlas-control/releases/latest) to your Atlas.
+1. Download the zip from the [latest release](https://github.com/saketsawrav/atlas-control/releases/latest) to your Atlas.
 2. Open a terminal in the folder with the zip. Run this, with the version you downloaded instead of `VERSION`:
 
 ```bash

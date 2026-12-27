@@ -1,0 +1,12 @@
+# About this fork
+
+[Atlas Control](https://github.com/SafetZahirovic/atlas-control) is made by Safet. This fork adds:
+
+- **[Lowest graphics clock](docs/power.md#lowest-graphics-clock)**, also for a single game. For games whose frame rate dips every few seconds although there is power to spare. Tried with Hogwarts Legacy on one Atlas.
+- **[Three sleep fixes](docs/system.md#sleep)**, off by default: the power light goes off, the volume buttons don't wake the Atlas, and a USB-C driver stops disturbing deep sleep.
+
+## Versions
+
+The last number is 100 or more: 0.42.1 is 0.42.200 here, and 0.43.0 is 0.43.100.
+
+Every day `.github/workflows/follow-upstream.yml` looks for a new release of the original. It merges the release, checks the code, and publishes it here, so the plugin offers it as an update. If the merge or a check fails, nothing is published and an issue is opened. These checks run without an Atlas, so a new version has not been tried on the device.

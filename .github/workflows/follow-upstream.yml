@@ -1,0 +1,88 @@
+# Looks for a new release of the original plugin every day, merges it, checks it and publishes it as a release of this fork.
+# If that does not work, nothing is published and an issue says why.
+name: Follow upstream
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write # to save the merge and its tag
+  actions: write # to start the release
+  issues: write # to tell when a person is needed
+
+concurrency: follow-upstream
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  UPSTREAM: SafetZahirovic/atlas-control
+
+jobs:
+  follow:
+    if: github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Look for a new release
+        id: look
+        run: |
+          tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected tag"; exit 1; }
+          git fetch --no-tags "https://github.com/$UPSTREAM.git" "refs/tags/$tag:refs/tags/$tag"
+          if git merge-base --is-ancestor "$tag" HEAD; then
+            echo "Already on $tag" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.look.outputs.tag
+        with:
+          node-version: 26
+
+      - name: Merge it
+        id: merge
+        if: steps.look.outputs.tag
+        env:
+          TAG: ${{ steps.look.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          version=$(tools/follow-upstream.sh "$TAG")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check the code
+        if: steps.look.outputs.tag
+        run: |
+          npm ci --ignore-scripts
+          npx tsc --noEmit
+          pipx run pyflakes==4.1.0 main.py py_modules/*.py
+          python3 tests/test_fork.py
+
+      - name: Save it and start the release
+        if: steps.look.outputs.tag
+        env:
+          VERSION: ${{ steps.merge.outputs.version }}
+        run: |
+          git tag "v$VERSION"
+          git push --atomic origin HEAD:main "refs/tags/v$VERSION"
+          # A tag pushed from here does not start the other workflow by itself
+          gh workflow run release.yml --ref "v$VERSION"
+
+      - name: Say that a person is needed
+        if: failure() && steps.look.outputs.tag
+        env:
+          TAG: ${{ steps.look.outputs.tag }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Could not merge upstream $TAG"
+          if [[ -z $(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number') ]]; then
+            gh issue create --title "$title" --body "Nothing was published. The reason is in [this run]($RUN)."
+          fi
