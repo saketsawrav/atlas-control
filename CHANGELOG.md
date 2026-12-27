@@ -2,6 +2,14 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.42.100
+
+First version of this fork, based on 0.42.1.
+
+- New in Power: **Lowest graphics clock**, also for a single game. For games whose frame rate dips every few seconds although there is power to spare. Tried with Hogwarts Legacy on one Atlas.
+- New in System, under Sleep, all off by default: **Power light off**, **Volume buttons don't wake**, and **Deeper sleep** without the USB-C driver that keeps disturbing it.
+- Updates and feedback use this fork.
+
 ## 0.42.1
 
 - **Fixed: fans that are loud although your curve asks for little.** If the fans had been left on manual before the plugin started, for example by another program, the panel showed your curve but the fans never got it. The firmware then added an old speed on top of its own, about 3650 RPM instead of 1100 on the Atlas this was tried on. Now the driver takes the fans over properly, and also puts such leftovers back to automatic. This was the real reason for enoripl's report. The slower cooling down that 0.42.0 blames was not.

@@ -73,7 +73,7 @@ function Form({ closeModal }: { closeModal?: () => void }) {
   const back = () => { cancel().catch(() => undefined); setState(null); setError(null); };
 
   const wrong = error && <Text><span style={{ color: "#ff8a8a" }}>{error}</span></Text>;
-  const saved = file && <Text>Saved as {file}. You can attach it to an issue at github.com/SafetZahirovic/atlas-control</Text>;
+  const saved = file && <Text>Saved as {file}. You can attach it to an issue at github.com/saketsawrav/atlas-control</Text>;
   const pick = (label: string, key: string, options: { data: string; label: string }[]) =>
     <DropdownItem label={label} rgOptions={options} selectedOption={answers[key] || undefined} strDefaultLabel="Choose" onChange={(o: { data: string }) => set(key)(o.data)} />;
   const field = (label: string, key: string) =>

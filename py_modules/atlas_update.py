@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import zipfile
 
-REPO = "SafetZahirovic/atlas-control"
+REPO = "saketsawrav/atlas-control"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 DOWNLOADS = f"https://github.com/{REPO}/releases/download/"
 PLUGIN = "Atlas Control"

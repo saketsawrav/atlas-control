@@ -2,6 +2,9 @@
 
 # Atlas Control
 
+> [!NOTE]
+> This is a fork of [SafetZahirovic/atlas-control](https://github.com/SafetZahirovic/atlas-control) by Safet, who made nearly all of it. It adds a lowest graphics clock and three sleep fixes, see the [changelog](CHANGELOG.md). Please report problems with this version here and not there.
+
 A [Decky Loader](https://decky.xyz) plugin for the **Acer Predator Atlas 8 (PA08-I51)** on Linux: power, fans, screen, lights, buttons, sleep and OptiScaler, all in Steam's quick access menu.
 
 **[Download the latest version](https://github.com/SafetZahirovic/atlas-control/releases/latest)** · [Changelog](CHANGELOG.md) · [Report a problem](docs/help.md#report-a-problem)

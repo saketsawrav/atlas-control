@@ -10,7 +10,7 @@ import subprocess
 import threading
 import time
 
-REPO = "SafetZahirovic/atlas-control"
+REPO = "saketsawrav/atlas-control"
 CLIENT_ID = "Iv23lir6h6j2lJCgXmEf"  # of the GitHub app; not a secret
 CODE_URL, KEY_URL = "https://github.com/login/device/code", "https://github.com/login/oauth/access_token"
 ISSUES = f"https://api.github.com/repos/{REPO}/issues"
