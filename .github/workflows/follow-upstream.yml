@@ -1,10 +1,12 @@
-# Looks for a new release of the original plugin every day, merges it, checks it and publishes it as a release of this fork.
+# Looks for a new release of the original plugin twice a day, merges it, checks it and publishes it as a release of this fork.
 # If that does not work, nothing is published and an issue says why.
 name: Follow upstream
 
 on:
   schedule:
+    # Twice, because GitHub sometimes leaves a run out
     - cron: "41 3 * * *"
+    - cron: "41 15 * * *"
   workflow_dispatch:
 
 permissions:
