@@ -2,6 +2,10 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.42.203
+
+- New in System, under Sleep, off by default: **Protect the sound**. The sound could get stuck, mostly after waking: no sound or crackling, and games hung when they started, until the Atlas was restarted. This turns the sound card off during sleep, and headphone and HDMI outputs off when they are not used. Restart the Atlas once after turning it on. Tried on one Atlas with Bazzite, also with a game open, but not with hibernation, headphones or a monitor.
+
 ## 0.42.202
 
 - **Volume buttons don't wake** notices when your system already does this by itself. The switch is then on and greyed out and says so, and the plugin leaves the buttons alone. Bazzite does not include such a fix yet, but [one has been proposed](https://github.com/ublue-os/bazzite/pull/6692).
