@@ -1,7 +1,9 @@
 """Checks what this fork adds, with made-up device files. Run: python3 tests/test_fork.py"""
 import asyncio
 import logging
+import json
 import os
+import pwd
 import sys
 import tempfile
 import types
@@ -13,6 +15,7 @@ sys.dont_write_bytecode = True
 decky = types.ModuleType("decky")
 decky.logger = logging.getLogger("test")
 decky.logger.disabled = True
+decky.DECKY_USER = pwd.getpwuid(os.getuid()).pw_name
 sys.modules["decky"] = decky
 
 import atlas_clock as clock  # noqa: E402
@@ -20,6 +23,7 @@ import atlas_power as power  # noqa: E402
 import atlas_profile as profile  # noqa: E402
 import atlas_quiet_sleep as quiet  # noqa: E402
 import atlas_sleep_signal as signal  # noqa: E402
+import atlas_sleep_sound as sound  # noqa: E402
 import atlas_update as update  # noqa: E402
 import main  # noqa: E402
 
@@ -110,6 +114,7 @@ class QuietSleep(Case):
         super().setUp()
         f = self.folder
         places = {"FOLDER": f"{f}/run", "UNITS": f"{f}/units", "WANTS": f"{f}/units/wants", "VOLUME": f"{f}/wakeup", "OLD": f"{f}/old",
+                  "SOUND_FOLDER": f"{f}/sound", "SOUND_WANTS": f"{f}/units/sound-wants", "SOUND_RULE": f"{f}/wireplumber/conf.d/sound.conf",
                   "MODULE": f"{f}/module", "tool": self.tool, "known": lambda: True, "RULES": tuple(f"{f}/rules-{n}" for n in range(3))}
         for name, value in places.items():
             self.addCleanup(setattr, quiet, name, getattr(quiet, name))
@@ -193,8 +198,80 @@ class QuietSleep(Case):
         write(quiet.VOLUME, "disabled")
         self.assertIsNone(quiet.fixed("light") or quiet.fixed("usbc"))
 
+    def test_sound(self):
+        self.addCleanup(setattr, quiet.system, "has", quiet.system.has)
+        quiet.system.has = lambda program: True
+        link = f"{quiet.SOUND_WANTS}/{quiet.SOUND_UNIT}"
+        self.assertTrue(self.set("light", True) and self.set("sound", True))
+        self.assertIn(f"User={decky.DECKY_USER}\n", read(link))
+        self.assertIn(f"XDG_RUNTIME_DIR=/run/user/{os.getuid()}\n", read(link))
+        self.assertEqual(read(f"{quiet.SOUND_FOLDER}/sound.py"), read(sound.__file__))
+        self.assertEqual(read(quiet.SOUND_RULE), quiet.SOUND_RULE_TEXT)
+        self.assertTrue(self.set("light", False))
+        self.assertTrue(os.path.exists(link) and os.path.exists(quiet.SOUND_FOLDER) and os.path.exists(quiet.SOUND_RULE))
+        self.assertTrue(self.set("sound", False))
+        self.assertFalse(os.path.lexists(link) or os.path.exists(quiet.SOUND_FOLDER) or os.path.exists(quiet.SOUND_RULE))
+        quiet.system.has = lambda program: False
+        self.assertFalse(self.set("sound", True))
+
     def test_unknown(self):
         self.assertFalse(self.set("nonsense", True))
+
+
+class SoundCard(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name, value in {"_run": self.run_tool, "PAUSE": 0}.items():
+            self.addCleanup(setattr, sound, name, getattr(sound, name))
+            setattr(sound, name, value)
+        before = os.environ.get("XDG_RUNTIME_DIR")
+        self.addCleanup(lambda: os.environ.pop("XDG_RUNTIME_DIR") if before is None else os.environ.update(XDG_RUNTIME_DIR=before))
+        os.environ["XDG_RUNTIME_DIR"] = folder.name
+        self.profile, self.ignored, self.name = 1, 0, "alsa_card.pci-0000_00_1f.3-platform-sof_sdw"
+
+    def run_tool(self, *command):
+        if command[0] == "pw-dump":
+            profiles = [{"index": 0, "name": "off"}, {"index": 1, "name": "HiFi"}, {"index": 2, "name": "pro-audio"}]
+            device = {"props": {"media.class": "Audio/Device", "device.name": self.name}, "params": {"EnumProfile": profiles, "Profile": [profiles[self.profile]]}}
+            return json.dumps([{"id": 0, "info": None}, {"id": 7, "info": {"props": {}}}, {"id": 43, "info": device}])
+        self.assertEqual(command[:4], ("pw-cli", "set-param", "43", "Profile"))
+        self.assertIn("save: false", command[4])
+        if self.ignored:
+            self.ignored -= 1
+        else:
+            self.profile = int(command[4].split("index: ")[1].split(",")[0])
+
+    def test_off_and_on(self):
+        for profile in (1, 2):
+            self.profile = profile
+            sound.sleep()
+            self.assertEqual(self.profile, 0)
+            sound.wake()
+            self.assertEqual(self.profile, profile)
+            self.assertFalse(os.path.exists(sound._memo()))
+
+    def test_stays_off_if_the_owner_turned_it_off(self):
+        self.profile = 0
+        sound.sleep()
+        sound.wake()
+        self.assertEqual(self.profile, 0)
+
+    def test_tries_again(self):
+        sound.sleep()
+        self.ignored = 2
+        sound.wake()
+        self.assertEqual(self.profile, 1)
+
+    def test_gives_up(self):
+        sound.sleep()
+        self.ignored = 99
+        self.assertRaises(RuntimeError, sound.wake)
+
+    def test_another_card(self):
+        self.name = "alsa_card.usb-headset"
+        self.assertRaises(RuntimeError, sound.sleep)
+        self.assertEqual(self.profile, 1)
 
 
 class DeepSleep(unittest.TestCase):

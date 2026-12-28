@@ -1066,7 +1066,7 @@ class Plugin:
             if self.settings["hibernate"]:
                 await asyncio.to_thread(hibernate.remove)
             for name in (n for n, on in self.settings["quiet_sleep"].items() if on):
-                await asyncio.to_thread(quiet_sleep.use, name, False)
+                await asyncio.to_thread(quiet_sleep.use, name, False, decky.DECKY_USER)
             if dockvrr.loaded() and not dockvrr.docks():
                 await asyncio.to_thread(dockvrr.unload)  # with a screen connected it stays until the next restart
         except Exception as e:
@@ -1798,21 +1798,21 @@ class Plugin:
         """A restart of the device undoes all of it"""
         for name in (n for n, on in self.settings["quiet_sleep"].items() if on):
             try:
-                quiet_sleep.use(name, self._light_off() if name == "light" else True)
+                quiet_sleep.use(name, self._light_off() if name == "light" else True, decky.DECKY_USER)
                 self.quiet_errors.pop(name, None)
             except Exception as e:
                 decky.logger.warning("quiet sleep, %s: %s", name, e)
                 self.quiet_errors[name] = str(e)
 
     async def set_quiet_sleep(self, name, on):
-        """name: light (power light off), volume (its buttons don't wake the device) or usbc (without the driver that disturbs sleep)"""
+        """name: light (power light off), volume (its buttons don't wake the device), usbc (without the driver that disturbs sleep) or sound (card off during sleep)"""
         if not self.supported or name not in quiet_sleep.NAMES:
             return {"ok": False, "error": "not supported"}
         if on and name == "light" and self.settings["hibernate"]:
             return {"ok": False, "error": "not together with hibernation"}
         async with self.quiet_lock:
             try:
-                await asyncio.to_thread(quiet_sleep.use, name, bool(on))
+                await asyncio.to_thread(quiet_sleep.use, name, bool(on), decky.DECKY_USER)
             except Exception as e:
                 decky.logger.error("quiet sleep, %s: %s", name, e)
                 return {"ok": False, "error": str(e)}

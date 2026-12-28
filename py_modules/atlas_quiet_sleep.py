@@ -1,4 +1,4 @@
-"""Three things that disturb sleep on the Atlas 8, each with its own switch:
+"""Four things that go wrong with sleep on the Atlas 8, each with its own switch:
 
 light    The power light stays on. See atlas_sleep_signal.py. A systemd unit does it, because it has to be the last thing
          before sleep, and has to be undone also if the plugin is gone by then.
@@ -6,17 +6,22 @@ volume   The volume buttons wake the device.
 usbc     The driver ucsi_acpi gets endless events for a USB-C port it does not know ("bogus connector number in CCI: 2").
          They kept the device out of deep sleep most of the time: 34 % deep sleep with the driver, 97 % without it.
          Charging and a monitor over USB-C worked without it on the device this was tried on.
+sound    The sound can get stuck, see atlas_sleep_sound.py. Also a systemd unit, for the same reason as the light. While awake
+         a short hiccup is enough if all outputs are on. Bazzite never turns them off once they were used, so a rule for
+         WirePlumber does that. It counts from the next restart.
 
-Everything is in /run or in the kernel's memory, so nothing of this is left after a restart.
+Everything but that rule is in /run or in the kernel's memory, so nothing else is left after a restart.
 
 Systems can bring their own fix for the volume buttons, as a udev rule. The switch then leaves the buttons alone.
 """
 import functools
 import os
+import pwd
 import shutil
 import subprocess
 
 import atlas_sleep_signal as signal
+import atlas_sleep_sound as sound
 import atlas_system as system
 
 FOLDER, UNITS = "/run/atlas-quiet-sleep", "/run/systemd/system"
@@ -28,7 +33,7 @@ RULES = ("/usr/lib/udev/rules.d", "/run/udev/rules.d", "/etc/udev/rules.d")  # t
 VOLUME_RULE = ("PA08-I51", "serio", 'ATTR{power/wakeup}="disabled"')
 DRIVER, MODULE = "ucsi_acpi", "/sys/module/ucsi_acpi"
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"}
-NAMES = ("light", "volume", "usbc")
+NAMES = ("light", "volume", "usbc", "sound")
 OFF = dict.fromkeys(NAMES, False)
 TEXT = f"""[Unit]
 Description=Atlas Control: power light off during sleep
@@ -41,6 +46,36 @@ RemainAfterExit=yes
 ExecStart=/usr/bin/python3 -I {FOLDER}/signal.py sleep
 ExecStop=/usr/bin/python3 -I {FOLDER}/signal.py wake
 TimeoutSec=5
+"""
+SOUND_FOLDER, SOUND_UNIT = "/run/atlas-sound-sleep", "atlas-sound-off.service"
+SOUND_WANTS = f"{UNITS}/sleep.target.wants"  # also before hibernation
+# The minus: also turn the card on again if turning it off had a problem
+SOUND_TEXT = """[Unit]
+Description=Atlas Control: sound card off during sleep
+Before=sleep.target
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User={user}
+Environment=XDG_RUNTIME_DIR=/run/user/{uid}
+ExecStart=-/usr/bin/python3 -I {folder}/sound.py sleep
+ExecStop=-/usr/bin/python3 -I {folder}/sound.py wake
+TimeoutStartSec=8
+TimeoutStopSec=30
+"""
+SOUND_RULE = "/etc/wireplumber/wireplumber.conf.d/90-atlas-control-sound.conf"
+SOUND_RULE_TEXT = """# Atlas Control, "Protect the sound": headphone and HDMI outputs go off after 5 seconds without use.
+monitor.alsa.rules = [
+  {
+    matches = [
+      { node.name = "~alsa_output.*sof_sdw.HiFi__Headphones__sink" }
+      { node.name = "~alsa_output.*sof_sdw.HiFi__HDMI[0-9]+__sink" }
+    ]
+    actions = { update-props = { session.suspend-timeout-seconds = 5 } }
+  }
+]
 """
 
 
@@ -85,6 +120,8 @@ def missing(name):
         return None if known() else "this firmware is not known"
     if name == "volume":
         return None if os.path.exists(VOLUME) else "the buttons were not found"
+    if name == "sound":
+        return None if system.has("pw-dump") and system.has("pw-cli") else "pw-dump or pw-cli is missing"
     if any(word.startswith("module_blacklist=") and DRIVER in word.split("=", 1)[1].split(",") for word in (system.read("/proc/cmdline") or "").split()):
         return "the driver is already turned off when the Atlas starts"
     return None if system.has("modprobe") else "modprobe is missing"
@@ -99,12 +136,13 @@ def _write(path, content):
     return True
 
 
-def _light(on):
-    unit, link = f"{UNITS}/{UNIT}", f"{WANTS}/{UNIT}"
+def _around_sleep(on, folder, script, source, name, text, wants):
+    """A systemd unit that runs our script before and after sleep"""
+    unit, link = f"{UNITS}/{name}", f"{wants}/{name}"
     if on:
-        os.makedirs(FOLDER, 0o755, exist_ok=True)
-        os.makedirs(WANTS, 0o755, exist_ok=True)
-        changed = [_write(f"{FOLDER}/signal.py", system.read(signal.__file__) + "\n"), _write(unit, TEXT), not os.path.islink(link)]
+        os.makedirs(folder, 0o755, exist_ok=True)
+        os.makedirs(wants, 0o755, exist_ok=True)
+        changed = [_write(f"{folder}/{script}", system.read(source) + "\n"), _write(unit, text), not os.path.islink(link)]
         if changed[2]:
             os.symlink(unit, link)
         if any(changed):
@@ -115,10 +153,24 @@ def _light(on):
         os.remove(path)
     if found:
         tool("systemctl", "daemon-reload")
-    shutil.rmtree(FOLDER, ignore_errors=True)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
-def _volume(on):
+def _light(on, user):
+    _around_sleep(on, FOLDER, "signal.py", signal.__file__, UNIT, TEXT, WANTS)
+
+
+def _sound(on, user):
+    text = SOUND_TEXT.format(user=user, uid=pwd.getpwnam(user).pw_uid, folder=SOUND_FOLDER)
+    _around_sleep(on, SOUND_FOLDER, "sound.py", sound.__file__, SOUND_UNIT, text, SOUND_WANTS)
+    if on:
+        os.makedirs(os.path.dirname(SOUND_RULE), 0o755, exist_ok=True)
+        _write(SOUND_RULE, SOUND_RULE_TEXT)
+    elif os.path.exists(SOUND_RULE):
+        os.remove(SOUND_RULE)
+
+
+def _volume(on, user):
     want = "disabled" if on else "enabled"
     if system.read(VOLUME) != want:
         with open(VOLUME, "w") as f:
@@ -126,18 +178,18 @@ def _volume(on):
         system.need(system.read(VOLUME) == want, "Linux did not accept the change")
 
 
-def _usbc(on):
+def _usbc(on, user):
     if os.path.isdir(MODULE) == on:
         tool("modprobe", *(("-r",) if on else ()), DRIVER)
         system.need(os.path.isdir(MODULE) != on, "Linux did not accept the change")
 
 
-JOBS = {"light": _light, "volume": _volume, "usbc": _usbc}
+JOBS = {"light": _light, "volume": _volume, "usbc": _usbc, "sound": _sound}
 
 
-def use(name, on):
+def use(name, on, user):
     if fixed(name):
         return
     if on and (why := missing(name)):
         raise RuntimeError(why)
-    JOBS[name](on)
+    JOBS[name](on, user)

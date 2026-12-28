@@ -23,9 +23,10 @@ The plugin looks for a new version on GitHub once a day, and one press installs 
 - **Power light off**, off by default: the light at the power button goes off during sleep, as in Windows. Linux asks the firmware for this in a way it does not understand, so the plugin does it. Only for the firmware it knows, and not together with hibernation.
 - **Volume buttons don't wake**, off by default: only the power button wakes the Atlas. If your system already does this by itself, the switch is on and greyed out and says so. The plugin then leaves the buttons alone.
 - **Deeper sleep**, off by default: turns off the USB-C driver `ucsi_acpi`, which gets endless events and keeps disturbing sleep. On one Atlas deep sleep went from 34 % to 97 % of the time. Charging and a monitor over USB-C still worked. If a dock or adapter doesn't, turn it off again.
+- **Protect the sound**, off by default: the sound can get stuck when several sound outputs are on, mostly after waking. Games then have no sound or hang when they start, until the Atlas is restarted. This turns the sound card off before sleep and on again after waking, which takes about half a second. It also turns off headphone and HDMI outputs that were not used for 5 seconds; they need up to a tenth of a second to start again. Restart the Atlas once after changing this. Tried on one Atlas, also with a game open, but not with hibernation, headphones or a monitor.
 - **Correct the clock after sleep:** the clock can be an hour ahead after sleep, and that makes the sound crackle. This sets it right as soon as there is internet. An online game that is still open could disconnect.
 - **Last sleep** shows how long the Atlas slept, how much of it was deep sleep, and the battery it used.
-- The plugin also protects the sound service while the Atlas wakes up. There is no switch for that.
+- The plugin also gives the sound service more time while the Atlas wakes up. There is no switch for that.
 
 ## Hibernate after sleep
 
