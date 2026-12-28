@@ -44,7 +44,7 @@ type Check = { system: string; file: string | null; checks: { name: string; ok: 
 const checkSystem = callable<[], Check>("check_system");
 const setVrr = callable<[boolean], Result>("set_vrr");
 const setWake = callable<[boolean], Result>("set_wake");
-type QuietSleep = Record<"light" | "volume" | "usbc", { on: boolean; missing: string | null; problem: string | null }>;
+type QuietSleep = Record<"light" | "volume" | "usbc", { on: boolean; missing: string | null; fixed: string | null; problem: string | null }>;
 const setQuietSleep = callable<[string, boolean], Result>("set_quiet_sleep");
 const QUIET_SLEEP: { name: keyof QuietSleep; label: string; text: string }[] = [
   { name: "light", label: "Power light off", text: "The light at the power button goes off during sleep, as in Windows." },
@@ -1438,10 +1438,10 @@ function Content() {
                 onChange={async (v) => { fail("Wake with controller", await setWake(v)); await refresh(); }} />
             </PanelSectionRow>
             {state.quiet_sleep && QUIET_SLEEP.map(({ name, label, text }) => {
-              const { on, missing, problem } = state.quiet_sleep![name];
+              const { on, missing, fixed, problem } = state.quiet_sleep![name];
               return (
                 <PanelSectionRow key={name}>
-                  <ToggleField label={label} checked={on} disabled={!!missing && !on} description={missing ? `Not in use: ${missing}.` : problem ? `Not working: ${problem}` : text}
+                  <ToggleField label={label} checked={on || !!fixed} disabled={!!fixed || (!!missing && !on)} description={fixed ? `Already fixed by ${fixed}. Nothing to do here.` : missing ? `Not in use: ${missing}.` : problem ? `Not working: ${problem}` : text}
                     onChange={async (v) => { fail(label, await setQuietSleep(name, v)); await refresh(); }} />
                 </PanelSectionRow>
               );

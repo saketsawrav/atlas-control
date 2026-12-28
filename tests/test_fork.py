@@ -24,6 +24,7 @@ import atlas_update as update  # noqa: E402
 import main  # noqa: E402
 
 GAME = 990080
+RULE = """ACTION=="add", SUBSYSTEM=="serio", ATTR{description}=="i8042 KBD port", ATTR{[dmi/id]product_name}=="Predator PA08-I51", ATTR{power/wakeup}="disabled\""""
 
 
 def write(path, value):
@@ -109,12 +110,16 @@ class QuietSleep(Case):
         super().setUp()
         f = self.folder
         places = {"FOLDER": f"{f}/run", "UNITS": f"{f}/units", "WANTS": f"{f}/units/wants", "VOLUME": f"{f}/wakeup", "OLD": f"{f}/old",
-                  "MODULE": f"{f}/module", "tool": self.tool, "known": lambda: True}
+                  "MODULE": f"{f}/module", "tool": self.tool, "known": lambda: True, "RULES": tuple(f"{f}/rules-{n}" for n in range(3))}
         for name, value in places.items():
             self.addCleanup(setattr, quiet, name, getattr(quiet, name))
             setattr(quiet, name, value)
         write(quiet.VOLUME, "enabled")
         os.mkdir(quiet.MODULE)
+        quiet._volume_rule.cache_clear()
+        self.addCleanup(quiet._volume_rule.cache_clear)
+        self.addCleanup(setattr, quiet.system, "name", quiet.system.name)
+        quiet.system.name = lambda: ("test", "Test OS 45")
         self.calls, self.link = [], f"{quiet.WANTS}/{quiet.UNIT}"
 
     def tool(self, *command):
@@ -151,6 +156,42 @@ class QuietSleep(Case):
             self.assertTrue(self.set("volume", on) and self.set("usbc", on))
             self.assertEqual(read(quiet.VOLUME), "disabled" if on else "enabled")
             self.assertEqual(os.path.isdir(quiet.MODULE), not on)
+
+    def rule(self, folder, content, name="50-volume.rules"):
+        os.makedirs(folder, exist_ok=True)
+        write(f"{folder}/{name}", content)
+        quiet._volume_rule.cache_clear()
+
+    def test_volume_fixed_by_the_system(self):
+        self.rule(quiet.RULES[0], RULE)
+        write(quiet.VOLUME, "disabled")
+        self.assertEqual(self.plugin._quiet_sleep()["volume"]["fixed"], "Test OS 45")
+        for on in (True, False):
+            self.assertTrue(self.set("volume", on))
+            self.assertEqual(read(quiet.VOLUME), "disabled")
+
+    def test_volume_rule_that_does_not_work(self):
+        self.rule(quiet.RULES[0], RULE)
+        self.assertIsNone(self.plugin._quiet_sleep()["volume"]["fixed"])
+        self.assertTrue(self.set("volume", True))
+        self.assertEqual(read(quiet.VOLUME), "disabled")
+
+    def test_volume_other_rules(self):
+        write(quiet.VOLUME, "disabled")
+        for content in ("", f"# {RULE}", RULE.replace("PA08-I51", "PA16"), RULE.replace("disabled", "enabled")):
+            self.rule(quiet.RULES[0], content)
+            self.assertIsNone(quiet.fixed("volume"))
+
+    def test_volume_rule_turned_off_by_the_owner(self):
+        self.rule(quiet.RULES[0], RULE)
+        self.rule(quiet.RULES[2], "")
+        write(quiet.VOLUME, "disabled")
+        self.assertIsNone(quiet.fixed("volume"))
+
+    def test_only_volume_is_fixed(self):
+        self.rule(quiet.RULES[0], RULE)
+        write(quiet.VOLUME, "disabled")
+        self.assertIsNone(quiet.fixed("light") or quiet.fixed("usbc"))
 
     def test_unknown(self):
         self.assertFalse(self.set("nonsense", True))

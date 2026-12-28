@@ -1826,7 +1826,7 @@ class Plugin:
                 return "not together with hibernation"
             works, note = system.attempt(lambda: quiet_sleep.missing(name))
             return (note or None) if works else note
-        return {name: {"on": on, "missing": why(name), "problem": self.quiet_errors.get(name)} for name, on in self.settings["quiet_sleep"].items()}
+        return {name: {"on": on, "missing": why(name), "fixed": quiet_sleep.fixed(name), "problem": self.quiet_errors.get(name)} for name, on in self.settings["quiet_sleep"].items()}
 
     def _wake(self):
         works, why = system.attempt(lambda: self.wake.possible() and None)

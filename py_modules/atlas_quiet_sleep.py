@@ -8,6 +8,8 @@ usbc     The driver ucsi_acpi gets endless events for a USB-C port it does not k
          Charging and a monitor over USB-C worked without it on the device this was tried on.
 
 Everything is in /run or in the kernel's memory, so nothing of this is left after a restart.
+
+Systems can bring their own fix for the volume buttons, as a udev rule. The switch then leaves the buttons alone.
 """
 import functools
 import os
@@ -22,6 +24,8 @@ UNIT = "atlas-quiet-sleep.service"
 WANTS = f"{UNITS}/systemd-suspend.service.wants"
 OLD = "/etc/systemd/system/atlas-sleep-signal.service"  # the same thing, set up by hand before the plugin could do it
 VOLUME = "/sys/devices/platform/i8042/serio0/power/wakeup"
+RULES = ("/usr/lib/udev/rules.d", "/run/udev/rules.d", "/etc/udev/rules.d")  # the last one wins
+VOLUME_RULE = ("PA08-I51", "serio", 'ATTR{power/wakeup}="disabled"')
 DRIVER, MODULE = "ucsi_acpi", "/sys/module/ucsi_acpi"
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"}
 NAMES = ("light", "volume", "usbc")
@@ -51,6 +55,26 @@ def clean(value):
 
 
 known = functools.cache(signal.supported)  # reads the whole firmware table
+
+
+def _rules():
+    """-> {file name: path}. A file replaces the one with the same name in a folder before it."""
+    return {name: f"{folder}/{name}" for folder in RULES if os.path.isdir(folder) for name in os.listdir(folder) if name.endswith(".rules")}
+
+
+@functools.cache  # the rules only change with a system update, which needs a restart
+def _volume_rule():
+    """-> who brought the rule that keeps the volume buttons from waking the device, or None"""
+    for path in _rules().values():
+        rule = "\n".join(line for line in (system.read(path) or "").splitlines() if not line.lstrip().startswith("#"))
+        if all(part in rule for part in VOLUME_RULE):
+            return system.name()[1] if path.startswith(RULES[0]) else os.path.basename(path)
+    return None
+
+
+def fixed(name):
+    """-> who already takes care of it, or None. Only if it works, or the switch is still needed."""
+    return _volume_rule() if name == "volume" and system.read(VOLUME) == "disabled" else None
 
 
 def missing(name):
@@ -112,6 +136,8 @@ JOBS = {"light": _light, "volume": _volume, "usbc": _usbc}
 
 
 def use(name, on):
+    if fixed(name):
+        return
     if on and (why := missing(name)):
         raise RuntimeError(why)
     JOBS[name](on)
