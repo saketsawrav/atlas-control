@@ -15,6 +15,7 @@ decky.logger = logging.getLogger("test")
 decky.logger.disabled = True
 sys.modules["decky"] = decky
 
+import atlas_clock as clock  # noqa: E402
 import atlas_power as power  # noqa: E402
 import atlas_profile as profile  # noqa: E402
 import atlas_quiet_sleep as quiet  # noqa: E402
@@ -153,6 +154,23 @@ class QuietSleep(Case):
 
     def test_unknown(self):
         self.assertFalse(self.set("nonsense", True))
+
+
+class DeepSleep(unittest.TestCase):
+    def minutes(self, start, now):
+        return clock.deep_minutes(dict(zip(("idle", "deep"), start)), dict(zip(("idle", "deep"), now)))
+
+    def test_longer_than_the_kernel_can_count(self):
+        slept, limit = 5236882452, 2 ** 32
+        self.assertAlmostEqual(self.minutes((27650246863, 6176528546), (27650246863 + slept, 6176528546 + slept - limit)), 87.28, 2)
+
+    def test_without_the_processors_counter(self):
+        self.assertEqual(self.minutes((None, 0), (None, 6e7)), 1)
+        self.assertEqual(self.minutes((9e7, 0), (3e7, 6e7)), 1)
+        self.assertIsNone(self.minutes((None, None), (None, None)))
+
+    def test_both_counters_are_read(self):
+        self.assertLessEqual({"idle", "deep"}, set(clock.look()))
 
 
 class Fork(unittest.TestCase):
