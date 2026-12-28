@@ -2,6 +2,11 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.42.201
+
+- Fixed: **Last sleep** showed far too little deep sleep when the Atlas slept longer than 71 minutes, and then warned about it. A night of 379 minutes was shown as 21 minutes of deep sleep.
+- New versions of the original plugin are now looked for twice a day.
+
 ## 0.42.200
 
 - First release of this fork: version 0.42.1 of Atlas Control, with the additions in FORK.md.
