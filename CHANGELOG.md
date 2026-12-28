@@ -2,6 +2,10 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.42.202
+
+- **Volume buttons don't wake** notices when your system already does this by itself. The switch is then on and greyed out and says so, and the plugin leaves the buttons alone. Bazzite does not include such a fix yet, but [one has been proposed](https://github.com/ublue-os/bazzite/pull/6692).
+
 ## 0.42.201
 
 - Fixed: **Last sleep** showed far too little deep sleep when the Atlas slept longer than 71 minutes, and then warned about it. A night of 379 minutes was shown as 21 minutes of deep sleep.
