@@ -2,6 +2,10 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.42.204
+
+- **Protect the sound** now says that a TV or soundbar may need a few seconds before you hear sound again after a silence.
+
 ## 0.42.203
 
 - New in System, under Sleep, off by default: **Protect the sound**. The sound could get stuck, mostly after waking: no sound or crackling, and games hung when they started, until the Atlas was restarted. This turns the sound card off during sleep, and headphone and HDMI outputs off when they are not used. Restart the Atlas once after turning it on. Tried on one Atlas with Bazzite, also with a game open, but not with hibernation, headphones or a monitor.

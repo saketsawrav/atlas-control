@@ -50,7 +50,7 @@ const QUIET_SLEEP: { name: keyof QuietSleep; label: string; text: string }[] = [
   { name: "light", label: "Power light off", text: "The light at the power button goes off during sleep, as in Windows." },
   { name: "volume", label: "Volume buttons don't wake", text: "Only the power button wakes the Atlas." },
   { name: "usbc", label: "Deeper sleep", text: "Turns off a USB-C driver that keeps disturbing sleep. Charging and monitors worked without it. If a dock or adapter doesn't, turn this off." },
-  { name: "sound", label: "Protect the sound", text: "The sound can get stuck, mostly after waking, and games then hang when they start. This turns the sound card off during sleep, and headphone and HDMI outputs off when unused. Restart the Atlas once after changing this." },
+  { name: "sound", label: "Protect the sound", text: "The sound can get stuck, mostly after waking, and games then hang when they start. This turns the sound card off during sleep, and headphone and HDMI outputs off when unused. A TV or soundbar may then need a few seconds before you hear sound again. Restart the Atlas once after changing this." },
 ];
 interface PadState { off: boolean; left: number | null; problem: string | null }
 const setPad = callable<[boolean], Result>("set_pad");
