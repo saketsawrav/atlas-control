@@ -2,6 +2,10 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.42.206
+
+- New in Controls, under Steam, off by default: **Show the Atlas 8**. Steam then calls the controller Predator Atlas 8 instead of Xbox Elite 2, and its controller test shows a drawing of the Atlas, where the Predator button lights up as itself. Guide, M1 and M2 get their own symbols. Games and controller layouts still see an Xbox Elite 2.
+
 ## 0.42.205
 
 - New in Controls, under Buttons: **Guide (tap)**. Until now only holding Guide did something.
