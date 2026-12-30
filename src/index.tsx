@@ -6,6 +6,7 @@ import { FaChevronDown, FaChevronUp, FaFan, FaGamepad, FaLightbulb, FaCog, FaTac
 import { addBadge, refreshBadge } from "./badge";
 import { CollectionSwitch, watchCollection } from "./collection";
 import { Feedback } from "./feedback";
+import { watchKeyboard } from "./keyboard";
 import { Picture, PictureState, watchColourFilter } from "./picture";
 import { Updates, useMenuOpen, watchUpdates } from "./update";
 import { multiplier, switchOverrides } from "./launch";
@@ -30,7 +31,7 @@ const setMode = callable<[string], Result>("set_mode");
 const setLights = callable<[Lights], Result>("set_lights");
 const setRumble = callable<[number, number], Result>("set_rumble");
 const testRumble = callable<[boolean], Result>("test_rumble");
-interface ButtonState { map: Record<string, string>; left: number | null; error: string | null }
+interface ButtonState { map: Record<string, string>; left: number | null; error: string | null; tap?: boolean }
 const getButtons = callable<[], ButtonState>("get_buttons");
 const tryButtons = callable<[Record<string, string>], Result>("try_buttons");
 const finishButtons = callable<[boolean], Result>("finish_buttons");
@@ -314,15 +315,21 @@ const nearest = (v: number) => STRENGTHS.reduce((best, s, i) => (Math.abs(s - v)
 
 // InputPlumber's names; its North and West are the X and Y buttons.
 const BUTTONS: Record<string, string> = {
-  Guide: "Guide (hold)", QuickAccess: "Predator button (tap)", QuickAccess2: "Predator button (hold)", Select: "View / Select", SelectHold: "View / Select (hold)", Start: "Menu / Start", StartHold: "Menu / Start (hold)",
+  GuideTap: "Guide (tap)", Guide: "Guide (hold)", QuickAccess: "Predator button (tap)", QuickAccess2: "Predator button (hold)", Select: "View / Select", SelectHold: "View / Select (hold)", Start: "Menu / Start", StartHold: "Menu / Start (hold)",
   South: "A", East: "B", North: "X", West: "Y", LeftBumper: "LB", RightBumper: "RB", LeftStick: "Left stick press", RightStick: "Right stick press",
   RightPaddle1: "M1 (back)", LeftPaddle1: "M2 (back)", DPadUp: "D-pad up", DPadDown: "D-pad down", DPadLeft: "D-pad left", DPadRight: "D-pad right",
 };
-const { QuickAccess2: _1, SelectHold: _2, StartHold: _3, ...PLAIN } = BUTTONS;
+const { QuickAccess2: _1, SelectHold: _2, StartHold: _3, GuideTap: _4, ...PLAIN } = BUTTONS;
 const ACTIONS: Record<string, string> = {
   ...PLAIN, Guide: "Steam menu (Guide)", QuickAccess: "Quick access menu (…)", RightPaddle1: "M1", LeftPaddle1: "M2", Screenshot: "Screenshot", Keyboard: "On-screen keyboard", None: "Nothing",
 };
-const usual = (b: string) => (b === "QuickAccess2" ? "Screenshot" : b.endsWith("Hold") ? "None" : b);
+// The controller has something stored for these two, and only they can press several buttons at once.
+const BACK = ["RightPaddle1", "LeftPaddle1"];
+const { QuickAccess: _5, RightPaddle1: _6, LeftPaddle1: _7, Screenshot: _8, Keyboard: _9, None: _10, ...TOGETHER }: Record<string, string> = { ...ACTIONS, LeftTrigger: "LT", RightTrigger: "RT" };
+const BACK_ACTIONS: Record<string, string> = { Stored: "What the controller has stored", ...ACTIONS, RightPaddle1: "M1 (for Steam Input)", LeftPaddle1: "M2 (for Steam Input)", LeftTrigger: "LT", RightTrigger: "RT" };
+const ANY: Record<string, string> = { ...BACK_ACTIONS, GuideTap: "Guide (tap)" };
+const named = (target: string) => target.split("+").map((t) => ANY[t] ?? t).join(" + ");
+const usual = (b: string) => (b === "QuickAccess2" ? "Screenshot" : BACK.includes(b) ? "Stored" : b.endsWith("Hold") || b === "GuideTap" ? "None" : b);
 let lastButton = "Guide";
 
 function BuiltIn({ pad, refresh }: { pad: PadState; refresh: () => Promise<void> }) {
@@ -378,9 +385,14 @@ function Buttons() {
   const now = (b: string) => state.map[b] ?? usual(b);
   const assign = (target: string) => {
     const map = { ...state.map, [button]: target };
-    if (both && button in ACTIONS && target in BUTTONS && target !== button) map[target] = button;
+    if (both && button in ACTIONS && !isBack && target in BUTTONS && target !== button) map[target] = button;
     run(() => tryButtons(map));
   };
+  const isBack = BACK.includes(button);
+  const parts = now(button).split("+");
+  const actions = isBack ? BACK_ACTIONS : ACTIONS;
+  const join = (place: number, target: string) => assign([...parts.slice(0, place), ...(target ? [target, ...parts.slice(place + 1)] : [])].join("+"));
+  const shown = Object.entries(BUTTONS).filter(([b]) => b !== "GuideTap" || state.tap !== false);
   const changed = Object.keys(BUTTONS).filter((b) => now(b) !== usual(b));
   const missing = ["Guide", "QuickAccess", "South", "East"].filter((t) => !Object.keys(BUTTONS).some((b) => now(b) === t));
   return (
@@ -391,20 +403,26 @@ function Buttons() {
         <PanelSectionRow><Press layout="below" disabled={busy} onClick={() => run(() => finishButtons(false))}>Go back</Press></PanelSectionRow>
       </>}
       <PanelSectionRow>
-        <Choice label="Button" selectedOption={button} rgOptions={Object.entries(BUTTONS).map(([data, label]) => ({ data, label }))}
+        <Choice label="Button" selectedOption={button} rgOptions={shown.map(([data, label]) => ({ data, label }))}
           onChange={(o) => { lastButton = o.data; setButton(o.data); }} />
       </PanelSectionRow>
       <PanelSectionRow>
-        <Choice label="Works as" selectedOption={now(button)} disabled={busy} onChange={(o) => assign(o.data)}
-          rgOptions={Object.entries(ACTIONS).map(([data, label]) => ({ data, label: data === usual(button) ? `${label} (normal)` : label }))} />
+        <Choice label="Works as" selectedOption={parts[0]} disabled={busy} onChange={(o) => assign(o.data)}
+          rgOptions={Object.entries(actions).map(([data, label]) => ({ data, label: data === usual(button) ? `${label} (normal)` : label }))} />
       </PanelSectionRow>
+      {isBack && parts[0] in TOGETHER && [1, 2].filter((place) => place <= parts.length).map((place) => (
+        <PanelSectionRow key={`${button}${place}`}>
+          <Choice label={place === 1 ? "Together with" : "And with"} selectedOption={parts[place] ?? ""} disabled={busy} onChange={(o) => join(place, o.data)}
+            rgOptions={[{ data: "", label: "Nothing" }, ...Object.entries(TOGETHER).filter(([t]) => t === parts[place] || !parts.includes(t)).map(([data, label]) => ({ data, label }))]} />
+        </PanelSectionRow>
+      ))}
       <PanelSectionRow>
-        <ToggleField label="Swap the two" description="Also gives the other button this one's job" checked={both && button in ACTIONS} disabled={!(button in ACTIONS)} onChange={setBoth} />
+        <ToggleField label="Swap the two" description="Also gives the other button this one's job" checked={both && button in ACTIONS && !isBack} disabled={!(button in ACTIONS) || isBack} onChange={setBoth} />
       </PanelSectionRow>
       {(state.map.SelectHold || state.map.StartHold) && (
         <PanelSectionRow><Field label="About hold" description="Hold for half a second. A short press now works when you let go, and games can't see that button being held." /></PanelSectionRow>
       )}
-      {changed.map((b) => <PanelSectionRow key={b}><Field label={BUTTONS[b]}>{ACTIONS[now(b)]}</Field></PanelSectionRow>)}
+      {changed.map((b) => <PanelSectionRow key={b}><Field label={BUTTONS[b]}>{named(now(b))}</Field></PanelSectionRow>)}
       {missing.length > 0 && <PanelSectionRow><Field label="Careful" description={`No button works as: ${missing.map((t) => ACTIONS[t]).join(", ")}`} /></PanelSectionRow>}
       {changed.length > 0 && <PanelSectionRow><Press layout="below" disabled={busy} onClick={() => run(() => tryButtons({}))}>All buttons back to normal</Press></PanelSectionRow>}
       {state.error && <PanelSectionRow><Field label="Error" description={state.error} /></PanelSectionRow>}
@@ -1520,12 +1538,13 @@ export default definePlugin(() => {
   const stopUpdates = watchUpdates();
   const stopFilter = watchColourFilter();
   const stopVrr = watchVrr();
+  const stopKeyboard = watchKeyboard();
   return {
     name: "Atlas Control",
     titleView: <div className={staticClasses.Title} style={{ display: "flex", alignItems: "center", gap: 8 }}><AtlasIcon />Atlas Control</div>,
     alwaysRender: true, // otherwise a menu on top of the panel makes Decky build it again from the start
     content: <Content />,
     icon: <AtlasIcon />,
-    onDismount() { removeEventListener("xess_update", onUpdate); stopWatching(); removeBadge(); stopCollection(); stopUpdates(); stopFilter(); stopVrr(); },
+    onDismount() { removeEventListener("xess_update", onUpdate); stopWatching(); removeBadge(); stopCollection(); stopUpdates(); stopFilter(); stopVrr(); stopKeyboard(); },
   };
 });

@@ -12,6 +12,8 @@ SERVICE = "org.shadowblip.InputPlumber"
 DEVICE = "org.shadowblip.Input.CompositeDevice"
 SIGNAL = f"type='signal',sender='{SERVICE}',interface='org.shadowblip.Input.DBusDevice',member='InputEvent'"
 HOLD_SECONDS, TAP_SECONDS = 0.5, 0.08
+TRIGGERS = ("LeftTrigger", "RightTrigger")
+KEYBOARD = ("Guide", "North")  # what opens Steam's keyboard; InputPlumber's own "Keyboard" does nothing on an Xbox controller
 
 
 def pad(data, size):
@@ -75,6 +77,23 @@ class Bus:
         return found
 
 
+def event(bus, path, button, down):
+    """Press or let go of a button, or a trigger, all the way."""
+    if button in TRIGGERS:
+        body = pad(text(f"Gamepad:Trigger:{button}") + b"\x01d\0", 8) + struct.pack("<d", down)
+    else:
+        body = pad(text(f"Gamepad:Button:{button}") + b"\x01b\0", 4) + struct.pack("<I", down)
+    bus.call(SERVICE, path, DEVICE, "SendEvent", "sv", body)
+
+
+def chord(bus, path, buttons):
+    """Press them one after another and let go again; InputPlumber keeps the pace Steam needs."""
+    names = b""
+    for button in buttons:
+        names = pad(names, 4) + text(f"Gamepad:Button:{button}")
+    bus.call(SERVICE, path, DEVICE, "SendButtonChord", "as", struct.pack("<I", len(names)) + names)
+
+
 class Holds:
     def __init__(self, address="/run/dbus/system_bus_socket"):
         self.address = address
@@ -122,9 +141,11 @@ class Holds:
         held = {}      # signal name -> button
 
         def send(button, down):
-            if button != "None":
-                body = text(f"Gamepad:Button:{button}") + b"\x01b\0"
-                bus.call(SERVICE, self.path, DEVICE, "SendEvent", "sv", pad(body, 4) + struct.pack("<I", down))
+            if button == "Keyboard":
+                if down:
+                    chord(bus, self.path, KEYBOARD)
+            elif button != "None":
+                event(bus, self.path, button, down)
 
         def let_go(button):
             release.pop(button, None)

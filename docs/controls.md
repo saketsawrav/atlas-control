@@ -31,6 +31,10 @@ This is new and has not been tried on a real device yet, so save your game first
 You can change the face buttons, bumpers, stick presses, D-pad, back buttons (M1 and M2), View, Menu, Guide and the Predator button.
 
 - A button can also open the Steam menu, quick access menu or on-screen keyboard, take a screenshot, or do nothing.
+- **M1 and M2** do what the controller has stored for them until you choose something here. They can be one button, LT or RT, or **up to three buttons pressed together**: choose the first one, then **Together with**. The controller gets its own setting back when the plugin stops.
+- **Guide (tap):** Bazzite only notices when Guide is held. Choose **Steam menu (Guide)** here to make a short press work too.
+- **Steam Input:** let M1 work as **M1 (for Steam Input)**, and M2 as **M2 (for Steam Input)**. Steam then sees them as back buttons, and you can give them anything Steam Input offers, for each game. With any other choice, Steam sees the button you chose here.
+- **On-screen keyboard** presses Guide + X, which is Steam's own shortcut. Press it again to close the keyboard.
 - **Tap and hold:** View, Menu and the Predator button can do something else when you hold them for half a second. A short press then works when you let go, and games can't see that button being held.
 - **Swap the two** also gives the other button this one's job.
 - **All buttons back to normal** undoes everything.

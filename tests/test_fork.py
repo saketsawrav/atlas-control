@@ -5,7 +5,10 @@ import json
 import os
 import pwd
 import sys
+import socket
+import struct
 import tempfile
+import time
 import types
 import unittest
 
@@ -18,6 +21,8 @@ decky.logger.disabled = True
 decky.DECKY_USER = pwd.getpwuid(os.getuid()).pw_name
 sys.modules["decky"] = decky
 
+import atlas_back as back  # noqa: E402
+import atlas_buttons as buttons  # noqa: E402
 import atlas_clock as clock  # noqa: E402
 import atlas_power as power  # noqa: E402
 import atlas_profile as profile  # noqa: E402
@@ -272,6 +277,202 @@ class SoundCard(unittest.TestCase):
         self.name = "alsa_card.usb-headset"
         self.assertRaises(RuntimeError, sound.sleep)
         self.assertEqual(self.profile, 1)
+
+
+class ButtonMap(unittest.TestCase):
+    """What InputPlumber is told, and what this plugin does itself"""
+    def setUp(self):
+        self.native, buttons.native = buttons.native, lambda: False
+
+    def tearDown(self):
+        buttons.native = self.native
+
+    def test_there_and_back(self):
+        for mapping in ({"RightPaddle1": "LeftBumper+RightBumper"}, {"GuideTap": "Guide"}, {"LeftPaddle1": "Keyboard", "South": "Keyboard"},
+                        {"RightPaddle1": "RightPaddle1", "LeftPaddle1": "None", "SelectHold": "Keyboard"}, {"LeftPaddle1": "RightTrigger"}):
+            self.assertEqual(buttons.clean(mapping), mapping)
+            self.assertEqual(buttons.from_profile(buttons.to_profile(mapping)), (buttons.NAME, mapping))
+
+    def test_usual_is_no_change(self):
+        self.assertEqual(buttons.clean({"RightPaddle1": "Stored", "GuideTap": "None", "South": "South"}), {})
+
+    def test_refused(self):
+        for source, target in (("South", "East+North"), ("RightPaddle1", "East+East"), ("RightPaddle1", "East+North+West+South"),
+                               ("RightPaddle1", "East+Keyboard"), ("GuideTap", "Stored"), ("South", "RightTrigger"), ("Nonsense", "South")):
+            with self.assertRaises(ValueError):
+                buttons.clean({source: target})
+
+    def test_keyboard_as_steam_wants_it(self):
+        block = buttons.to_profile({"South": "Keyboard"}).split("- name: South")[1].split("- name:")[0]
+        self.assertEqual([line.split()[-1] for line in block.splitlines() if "button:" in line], ["South", "Guide", "North"])
+
+    def test_old_profile_is_loaded_again(self):
+        old = "name: Atlas Control\nmapping:\n- name: LeftPaddle1\n  source_event:\n    gamepad:\n      button: LeftPaddle1\n  target_events:\n  - gamepad:\n      button: Keyboard\n"
+        self.assertEqual(buttons.from_profile(old), (buttons.NAME, {}))
+
+    def test_own(self):
+        mapping = {"RightPaddle1": "North+Guide", "LeftPaddle1": "None", "GuideTap": "Guide", "South": "East"}
+        self.assertEqual(buttons.own(mapping), {"RightPaddle1": ["Guide", "North"], "LeftPaddle1": [], "GuideTap": ["Guide"]})
+        buttons.native = lambda: True  # InputPlumber does the short press by now
+        self.assertNotIn("GuideTap", buttons.own(mapping))
+
+
+class FakePad:
+    """The controller's settings"""
+    values, mode, fails = {}, 0, False
+
+    def __enter__(self):
+        if self.fails:
+            raise AssertionError("nothing to do here")
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def back(self):
+        return dict(FakePad.values)
+
+    def set_back(self, button, value):
+        FakePad.values[button] = value
+
+    def back_mode(self, wanted=None):
+        FakePad.mode = FakePad.mode if wanted is None else wanted
+        return FakePad.mode
+
+
+class BackKeys(Case):
+    def setUp(self):
+        super().setUp()
+        self.real, main.RingLights = main.RingLights, FakePad
+        self.theirs = {"RightPaddle1": bytes.fromhex("0104000500000000"), "LeftPaddle1": bytes.fromhex("01040c9c00000000")}
+        FakePad.values, FakePad.mode, FakePad.fails = dict(self.theirs), 0, False
+        self.plugin = main.Plugin()
+        self.plugin.settings, self.plugin._save = {"back_before": {}}, lambda: None
+
+    def tearDown(self):
+        main.RingLights = self.real
+        super().tearDown()
+
+    def test_there_and_back(self):
+        self.plugin._write_back(["LeftPaddle1"])
+        self.assertEqual(FakePad.values, {**self.theirs, "LeftPaddle1": main.BACK_KEYS["LeftPaddle1"]})
+        self.plugin._write_back(["RightPaddle1", "LeftPaddle1"])
+        self.assertEqual(FakePad.values, main.BACK_KEYS)
+        self.plugin._write_back([])
+        self.assertEqual((FakePad.values, self.plugin.settings), (self.theirs, {"back_before": {}}))
+
+    def test_mode_that_stops_the_sticks(self):
+        FakePad.mode = 1
+        self.plugin._write_back(["RightPaddle1"])
+        self.assertEqual(FakePad.mode, 0)
+        self.plugin._write_back(["RightPaddle1"])  # again, for example after sleep
+        self.plugin._write_back([])
+        self.assertEqual((FakePad.mode, FakePad.values), (1, self.theirs))
+
+    def test_after_a_crash(self):
+        self.plugin._write_back(["RightPaddle1"])
+        self.plugin.settings["back_before"] = {}  # settings lost, keys still ours
+        self.plugin._write_back(["RightPaddle1"])
+        self.plugin._write_back([])
+        self.assertEqual(FakePad.values["RightPaddle1"].hex(), main.BACK_FACTORY["RightPaddle1"])
+
+    def test_not_touched_without_need(self):
+        FakePad.fails = True
+        self.plugin._write_back([])
+
+
+class FakeBus:
+    log = []
+
+    def __init__(self, address):
+        self.socket, self.other = socket.socketpair()
+
+    def call(self, service, path, interface, method, signature="", body=b""):
+        FakeBus.log.append((time.monotonic(), method, signature, body))
+
+
+def pressed():
+    """-> [(button, down)] or [(chord,)]"""
+    found = []
+    for _, method, signature, body in FakeBus.log:
+        name = body[4:4 + struct.unpack("<I", body[:4])[0]].decode()
+        if method == "SendEvent":
+            value = struct.unpack("<d", body[-8:])[0] if ":Trigger:" in name else struct.unpack("<I", body[-4:])[0]
+            found.append((name.split(":")[-1], bool(value)))
+        else:
+            found.append((body[4:].replace(b"\0", b"").decode(errors="replace"),))
+    return found
+
+
+class Listener(unittest.TestCase):
+    def setUp(self):
+        self.bus, back.Bus, FakeBus.log = back.Bus, FakeBus, []
+        self.keys, self.pad = os.pipe(), os.pipe()
+        self.back = back.Back(None)
+        self.back._open = lambda: {os.dup(self.keys[0]): "keys", os.dup(self.pad[0]): "pad"}
+
+    def tearDown(self):
+        self.back.set(None, {})
+        back.Bus = self.bus
+        for fd in (*self.keys, *self.pad):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def key(self, source, value):
+        os.write(self.keys[1], back.EVENT.pack(0, 0, 1, back.KEYS[source], value) + back.EVENT.pack(0, 0, 0, 0, 0))
+        time.sleep(0.03)
+
+    def test_held_as_long_as_the_button(self):
+        self.back.set("/x", {"RightPaddle1": ["LeftBumper", "RightTrigger"]})
+        self.key("RightPaddle1", 1)
+        self.key("RightPaddle1", 2)  # the keyboard repeats itself
+        self.assertEqual(pressed(), [("LeftBumper", True), ("RightTrigger", True)])
+        self.key("LeftPaddle1", 1)  # not remapped
+        self.key("RightPaddle1", 0)
+        self.assertEqual(pressed()[2:], [("RightTrigger", False), ("LeftBumper", False)])
+
+    def test_guide_comes_first(self):
+        self.back.set("/x", {"LeftPaddle1": ["Guide", "South"]})
+        self.key("LeftPaddle1", 1)
+        self.key("LeftPaddle1", 0)
+        time.sleep(0.3)
+        self.assertEqual(pressed(), [("Guide", True), ("South", True), ("South", False), ("Guide", False)])
+        times = [entry[0] for entry in FakeBus.log]
+        self.assertGreater(times[1] - times[0], 0.07)
+        self.assertGreater(times[2] - times[1], 0.07)
+
+    def test_keyboard(self):
+        self.back.set("/x", {"LeftPaddle1": ["Keyboard"]})
+        self.key("LeftPaddle1", 1)
+        self.key("LeftPaddle1", 0)
+        self.assertEqual([entry[1:3] for entry in FakeBus.log], [("SendButtonChord", "as")])
+
+    def test_short_guide_press(self):
+        self.back.set("/x", {"GuideTap": ["Guide"]})
+        for message in (b"\x10\0\0\x3c\x05", b"\x9a\x04", b"\x9e\0\0\x05" + bytes(12)):
+            os.write(self.pad[1], message)
+            time.sleep(0.03)
+        time.sleep(0.15)
+        self.assertEqual(pressed(), [("Guide", True), ("Guide", False)])
+        self.assertGreater(FakeBus.log[1][0] - FakeBus.log[0][0], 0.07)
+
+    def test_nothing_stays_pressed(self):
+        self.back.set("/x", {"RightPaddle1": ["South"]})
+        self.key("RightPaddle1", 1)
+        self.back.set("/x", {})
+        self.assertEqual(pressed(), [("South", True), ("South", False)])
+        self.assertIsNone(self.back.thread)
+
+    def test_missing_controller(self):
+        def gone():
+            raise OSError("controller not found")
+        self.back._open = gone
+        began = time.monotonic()
+        with self.assertRaisesRegex(RuntimeError, "controller not found"):
+            self.back.set("/x", {"RightPaddle1": ["South"]})
+        self.assertLess(time.monotonic() - began, 6)
 
 
 class DeepSleep(unittest.TestCase):

@@ -24,6 +24,7 @@ import time
 import decky
 import atlas_ambient as ambient
 import atlas_away as away
+import atlas_back as back
 import atlas_buttons as buttons
 import atlas_clock as clock
 import atlas_curve as curve
@@ -69,6 +70,10 @@ BUTTON_SECONDS = 3
 TRIAL_SECONDS = 15  # new buttons go back by themselves after this
 LIGHT_OFFSET, LIGHT_LENGTH, CHUNK = 586, 883, 55
 MOTOR_OFFSET, MOTOR_LENGTH = 34, 2  # strength of each motor, 0-100; 50 from the factory
+# What M1 and M2 do: 1 (another button or key), 4 (it is used), 0, and the numbers of up to five of them.
+BACK_OFFSETS, BACK_LENGTH = {"RightPaddle1": 186, "LeftPaddle1": 355}, 8
+BACK_KEYS = {"RightPaddle1": bytes((1, 4, 0, 121, 0, 0, 0, 0)), "LeftPaddle1": bytes((1, 4, 0, 115, 0, 0, 0, 0))}  # right Ctrl, right Shift
+BACK_FACTORY = {"RightPaddle1": "01040c1400000000", "LeftPaddle1": "01040c9c00000000"}  # right trigger, F23
 RIGHT_LEDS, LEFT_LEDS = (0, 1, 2, 3), (4, 5, 6, 7)
 DEFAULT_DOCK = {"games": False, "lines": 1440, "mode": None, "skip": [], "anticheat": "off"}
 DEFAULT_LIGHTS = {"enabled": False, "effect": "solid", "left": "#00aaff", "right": "#00aaff",
@@ -185,8 +190,8 @@ class RingLights:
 
     def _send(self, command, profile, address, count, data=b""):
         lights = LIGHT_OFFSET <= address and address + count <= LIGHT_OFFSET + LIGHT_LENGTH and 1 <= count <= CHUNK
-        if not lights and (address, count) != (MOTOR_OFFSET, MOTOR_LENGTH):
-            raise ValueError("address outside the lighting and vibration sections")
+        if not lights and (address, count) not in ((MOTOR_OFFSET, MOTOR_LENGTH), *((at, BACK_LENGTH) for at in BACK_OFFSETS.values())):
+            raise ValueError("address outside the lighting, vibration and back button sections")
         packet = struct.pack(">BBBBBBHB", 0x0F, 0, 0, 0x3C, command, profile, address, count) + data
         packet = packet.ljust(64, b"\0")
         if os.write(self.fd, packet) != len(packet):
@@ -253,6 +258,40 @@ class RingLights:
         time.sleep(0.02)
         if self._read_chunk(MOTOR_OFFSET, MOTOR_LENGTH) != wanted:
             raise RuntimeError("the controller did not keep the new strength")
+
+    def back(self):
+        """-> {button: what the controller does for it}"""
+        light_offset(self.read())  # fails if this firmware stores its settings in another layout
+        found = {button: self._read_chunk(at, BACK_LENGTH) for button, at in BACK_OFFSETS.items()}
+        if any(value[0] > 2 or value[1] > 7 for value in found.values()):
+            raise RuntimeError("unknown back button layout")
+        return found
+
+    def set_back(self, button, value):
+        """Lasts until the controller loses power, like the strength."""
+        self._send(0x21, 1, BACK_OFFSETS[button], BACK_LENGTH, value)
+        time.sleep(0.02)
+        if self._read_chunk(BACK_OFFSETS[button], BACK_LENGTH) != value:
+            raise RuntimeError("the controller did not keep the back buttons")
+
+    def back_mode(self, wanted=None):
+        """-> how it treats M1 and M2: 0 does what is stored for them, 1 reports them (and holds up the sticks), 2 off"""
+        packet = bytes((0x0F, 0, 0, 0x3C)) + (b"\x26" if wanted is None else bytes((0x24, 1, wanted)))
+        if os.write(self.fd, packet.ljust(64, b"\0")) != 64:
+            raise OSError("short write")
+        if wanted is not None:
+            time.sleep(0.02)
+            if self.back_mode() != wanted:
+                raise RuntimeError("the controller did not change how it treats the back buttons")
+            return wanted
+        deadline = time.monotonic() + 1
+        while (left := deadline - time.monotonic()) > 0 and select.select([self.fd], [], [], left)[0]:
+            r = os.read(self.fd, 64)
+            if len(r) == 64 and r[0] == 0x10 and r[3:5] == b"\x3c\x27":
+                if r[5] != 1 or r[6] > 2:
+                    raise RuntimeError("the controller is in another mode")
+                return r[6]
+        raise TimeoutError("the controller did not answer")
 
 
 def set_logo(lights):
@@ -417,7 +456,7 @@ class Plugin:
         self.updater = Updater(decky.DECKY_USER, os.path.dirname(os.path.abspath(__file__)))
         self.update_lock, self.update_task, next_update = asyncio.Lock(), None, next_check
         self.original = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "original-lighting.bin")
-        self.settings = {"keep": False, "mode": None, "lights": dict(DEFAULT_LIGHTS), "strength": None, "soft": 0, "overlay": False, "vrr": False, "vrr_auto": True, "vrr_held": [], "dock_vrr": False, "pad_off": [], "dock_vrr_screen": None, "screen_off": False, "home_quiet": False, "cpu_boost": "on", "gpu_min": 0, "gpu_before": None, "dock": dict(DEFAULT_DOCK), "home_freeze": False, "badge": True, "collections": [], "auto_update": False, "bad_update": None, "picture": dict(picture.NEUTRAL), "picture_own": None, "picture_is_own": False, "wake": False, "quiet_sleep": dict(quiet_sleep.OFF), "clock": True, "hibernate": 0, "buttons": None, "profiles": {}, "before": None, "boost_left": False,
+        self.settings = {"keep": False, "mode": None, "lights": dict(DEFAULT_LIGHTS), "strength": None, "soft": 0, "overlay": False, "vrr": False, "vrr_auto": True, "vrr_held": [], "dock_vrr": False, "pad_off": [], "dock_vrr_screen": None, "screen_off": False, "home_quiet": False, "cpu_boost": "on", "gpu_min": 0, "gpu_before": None, "dock": dict(DEFAULT_DOCK), "home_freeze": False, "badge": True, "collections": [], "auto_update": False, "bad_update": None, "picture": dict(picture.NEUTRAL), "picture_own": None, "picture_is_own": False, "wake": False, "quiet_sleep": dict(quiet_sleep.OFF), "clock": True, "hibernate": 0, "buttons": None, "back_before": {}, "profiles": {}, "before": None, "boost_left": False,
                          "custom": {"watts": 15, "boost": 15, "speed": "balanced"}, "fan": "auto", "curve": list(curve.DEFAULT), "boot": None, "stock": None}
         self.meter, self.gpu, self.boost_error = power.Meter(), power.Graphics(), None
         self.clock_error = None
@@ -471,6 +510,9 @@ class Plugin:
         self.screen, self.screen_task, self.screen_retry, self.screen_error, self.dark, self.lowest, self.unlit = (
             screen.ScreenOff(power.charging), None, 0, None, False, False, False)
         self.profile_lock, self.buttons_due = asyncio.Lock(), False
+        loop = asyncio.get_running_loop()
+        buttons.back = back.Back(lambda: (find_hid("00000502:0000F901", 0xFFA0, ("output", 0x0F), 63) or (None,))[0])
+        buttons.set_keys = lambda wanted: asyncio.run_coroutine_threadsafe(self._set_back(wanted), loop).result(4)
         self.button_watch = asyncio.create_task(self._watch_buttons())
         self.limit_watch = asyncio.create_task(self._watch_limits())
         self.curve = curve.Curve(decky.DECKY_PLUGIN_SETTINGS_DIR, self._curve_points, cpu_temp, self._fan_speeds,
@@ -568,6 +610,7 @@ class Plugin:
                     if found and shake:
                         shake -= 1
                         await self._apply_rumble()
+                        await self._set_back([b for b in buttons.back.config if b in BACK_KEYS])
                         shake = 0
                 except Exception as e:
                     decky.logger.warning("vibration: %s", e)
@@ -747,6 +790,32 @@ class Plugin:
         async with self.light_lock:  # the same connection as the lights
             self.pad_strength = await asyncio.to_thread(job)
 
+    def _write_back(self, wanted):
+        """What the controller did before is kept in the settings, also in case the plugin is not stopped properly."""
+        before = self.settings["back_before"]
+        if not wanted and not before:
+            return
+        with RingLights() as pad:
+            now, mode = pad.back(), pad.back_mode()
+            theirs = {b: value.hex() for b, value in now.items() if value != BACK_KEYS[b]}
+            before = {**BACK_FACTORY, **before, **theirs, "mode": mode or before.get("mode", 0)}
+            if wanted and before != self.settings["back_before"]:
+                self._keep("back_before", before)
+            for button in now:
+                value = BACK_KEYS[button] if button in wanted else bytes.fromhex(before[button])
+                if value != now[button]:
+                    pad.set_back(button, value)
+            target = 0 if wanted else before["mode"]
+            if target != mode:
+                pad.back_mode(target)
+        if not wanted:
+            self._keep("back_before", {})
+
+    async def _set_back(self, wanted):
+        """M1 and M2 send keys of their own while they are remapped; atlas_back listens to them."""
+        async with self.light_lock:  # the same connection as the lights
+            await asyncio.to_thread(self._write_back, wanted)
+
     async def set_rumble(self, percent, soft):
         percent, soft = int(percent), int(soft)
         if not self.supported or not 0 <= percent <= 100 or soft not in rumble.BURSTS:
@@ -822,7 +891,7 @@ class Plugin:
 
     async def get_buttons(self):
         trial = self.button_trial
-        result = {"map": {}, "left": None, "error": self.button_error}
+        result = {"map": {}, "left": None, "error": self.button_error or (self.supported and buttons.back.problem) or None, "tap": not buttons.native()}
         if not self.supported:
             return {**result, "error": "not supported"}
         if trial:

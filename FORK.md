@@ -4,6 +4,7 @@
 
 - **[Lowest graphics clock](docs/power.md#lowest-graphics-clock)**, also for a single game. For games whose frame rate dips every few seconds although there is power to spare. Tried with Hogwarts Legacy on one Atlas.
 - **[Four sleep fixes](docs/system.md#sleep)**, off by default: the power light goes off, the volume buttons don't wake the Atlas, a USB-C driver stops disturbing deep sleep, and the sound is protected from getting stuck.
+- **[A short press of Guide, and M1 and M2](docs/controls.md#change-buttons)** that work with every choice, also as several buttons together. The on-screen keyboard can be opened with a button.
 - **Correct deep sleep time** for sleeps longer than 71 minutes, which the original shows much too short.
 
 ## Versions
