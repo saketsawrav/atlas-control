@@ -2,6 +2,13 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.42.205
+
+- New in Controls, under Buttons: **Guide (tap)**. Until now only holding Guide did something.
+- **M1 and M2** now work with every choice. The controller kept them to itself, so changing them often did nothing. The sticks and the other buttons keep working while you hold them.
+- M1 and M2 can also be LT or RT, or press **up to three buttons together**.
+- Fixed: **On-screen keyboard** did nothing, on any button. It now also opens in Steam's own menus.
+
 ## 0.42.204
 
 - **Protect the sound** now says that a TV or soundbar may need a few seconds before you hear sound again after a silence.
