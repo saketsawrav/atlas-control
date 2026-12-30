@@ -7,6 +7,7 @@ import { addBadge, refreshBadge } from "./badge";
 import { CollectionSwitch, watchCollection } from "./collection";
 import { Feedback } from "./feedback";
 import { watchKeyboard } from "./keyboard";
+import { setLook, watchLook } from "./look";
 import { Picture, PictureState, watchColourFilter } from "./picture";
 import { Updates, useMenuOpen, watchUpdates } from "./update";
 import { multiplier, switchOverrides } from "./launch";
@@ -64,6 +65,8 @@ const AT_ONCE = -1;
 const HIBERNATE = [{ data: 0, label: "Off" }, { data: AT_ONCE, label: "Immediately" }, { data: 30, label: "30 min" }, { data: 60, label: "1 hour" }, { data: 120, label: "2 hours" }, { data: 240, label: "4 hours" }, { data: 480, label: "8 hours" }];
 const setClock = callable<[boolean], Result>("set_clock");
 const setBadge = callable<[boolean], Result>("set_badge");
+const saveLook = callable<[boolean], Result>("set_look");
+const getLook = callable<[], boolean>("get_look");
 const setHomeQuiet = callable<[boolean], Result>("set_home_quiet");
 const setCpuBoost = callable<[string], Result>("set_cpu_boost");
 const CPU_BOOSTS = [{ data: "off", label: "Off" }, { data: "capped", label: "Capped" }, { data: "on", label: "On" }];
@@ -426,6 +429,24 @@ function Buttons() {
       {missing.length > 0 && <PanelSectionRow><Field label="Careful" description={`No button works as: ${missing.map((t) => ACTIONS[t]).join(", ")}`} /></PanelSectionRow>}
       {changed.length > 0 && <PanelSectionRow><Press layout="below" disabled={busy} onClick={() => run(() => tryButtons({}))}>All buttons back to normal</Press></PanelSectionRow>}
       {state.error && <PanelSectionRow><Field label="Error" description={state.error} /></PanelSectionRow>}
+    </PanelSection>
+  );
+}
+
+function Look() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => { getLook().then(setOn); }, []);
+  const change = async (value: boolean) => {
+    const result = await saveLook(value);
+    fail("Atlas 8 in Steam", result);
+    if (result.ok) { setOn(value); setLook(value); }
+  };
+  return (
+    <PanelSection title="Steam">
+      <PanelSectionRow>
+        <ToggleField label="Show the Atlas 8" checked={!!on} disabled={on === null} onChange={change}
+          description="Steam calls the controller Predator Atlas 8 and shows the device in its controller test, with its own button symbols. Games and layouts still see an Xbox Elite 2 controller, and one you connect yourself gets the same symbols." />
+      </PanelSectionRow>
     </PanelSection>
   );
 }
@@ -1436,7 +1457,7 @@ function Content() {
         </PanelSection>
       </>}
       {tab === "lights" && state.lights && <Lighting saved={state.lights} problem={state.lights_problem} onSave={(lights) => save({ lights })} />}
-      {tab === "controls" && <>{state.pad && <BuiltIn pad={state.pad} refresh={refresh} />}<Buttons /><Vibration saved={state.rumble ?? 50} savedSoft={state.soft ?? 0} onSave={(rumble, soft) => save({ rumble, soft })} /></>}
+      {tab === "controls" && <>{state.pad && <BuiltIn pad={state.pad} refresh={refresh} />}<Buttons /><Look /><Vibration saved={state.rumble ?? 50} savedSoft={state.soft ?? 0} onSave={(rumble, soft) => save({ rumble, soft })} /></>}
       {tab === "optiscaler" && <>
         <OtherGames />
         <PanelSection title="Library">
@@ -1539,12 +1560,14 @@ export default definePlugin(() => {
   const stopFilter = watchColourFilter();
   const stopVrr = watchVrr();
   const stopKeyboard = watchKeyboard();
+  const stopLook = watchLook();
+  getLook().then(setLook);
   return {
     name: "Atlas Control",
     titleView: <div className={staticClasses.Title} style={{ display: "flex", alignItems: "center", gap: 8 }}><AtlasIcon />Atlas Control</div>,
     alwaysRender: true, // otherwise a menu on top of the panel makes Decky build it again from the start
     content: <Content />,
     icon: <AtlasIcon />,
-    onDismount() { removeEventListener("xess_update", onUpdate); stopWatching(); removeBadge(); stopCollection(); stopUpdates(); stopFilter(); stopVrr(); stopKeyboard(); },
+    onDismount() { removeEventListener("xess_update", onUpdate); stopWatching(); removeBadge(); stopCollection(); stopUpdates(); stopFilter(); stopVrr(); stopKeyboard(); stopLook(); },
   };
 });

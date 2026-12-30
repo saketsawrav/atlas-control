@@ -4,6 +4,7 @@
 
 - [Turn off the built-in controller](#turn-off-the-built-in-controller)
 - [Change buttons](#change-buttons)
+- [Show the Atlas 8 in Steam](#show-the-atlas-8-in-steam)
 - [Vibration](#vibration)
 
 ## Turn off the built-in controller
@@ -40,6 +41,16 @@ You can change the face buttons, bumpers, stick presses, D-pad, back buttons (M1
 - **All buttons back to normal** undoes everything.
 
 This needs InputPlumber, which Bazzite has.
+
+## Show the Atlas 8 in Steam
+
+Steam sees the built-in controller as an Xbox Elite 2. With **Show the Atlas 8**, off by default:
+
+- Steam calls the controller **Predator Atlas 8**.
+- The controller test shows a drawing of the Atlas, where the Predator button lights up as itself instead of as Guide and A, and lists M1 and M2 by name.
+- Steam shows the Atlas symbols for Guide, M1 and M2. A real Xbox Elite 2 controller gets the same symbols, and the test leaves out two of its four paddles.
+
+Games and Steam's controller layouts still see an Xbox Elite 2. If you gave the controller your own name in Steam, that name stays and the test keeps Steam's drawing.
 
 ## Vibration
 

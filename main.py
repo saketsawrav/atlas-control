@@ -456,7 +456,7 @@ class Plugin:
         self.updater = Updater(decky.DECKY_USER, os.path.dirname(os.path.abspath(__file__)))
         self.update_lock, self.update_task, next_update = asyncio.Lock(), None, next_check
         self.original = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "original-lighting.bin")
-        self.settings = {"keep": False, "mode": None, "lights": dict(DEFAULT_LIGHTS), "strength": None, "soft": 0, "overlay": False, "vrr": False, "vrr_auto": True, "vrr_held": [], "dock_vrr": False, "pad_off": [], "dock_vrr_screen": None, "screen_off": False, "home_quiet": False, "cpu_boost": "on", "gpu_min": 0, "gpu_before": None, "dock": dict(DEFAULT_DOCK), "home_freeze": False, "badge": True, "collections": [], "auto_update": False, "bad_update": None, "picture": dict(picture.NEUTRAL), "picture_own": None, "picture_is_own": False, "wake": False, "quiet_sleep": dict(quiet_sleep.OFF), "clock": True, "hibernate": 0, "buttons": None, "back_before": {}, "profiles": {}, "before": None, "boost_left": False,
+        self.settings = {"keep": False, "mode": None, "lights": dict(DEFAULT_LIGHTS), "strength": None, "soft": 0, "overlay": False, "vrr": False, "vrr_auto": True, "vrr_held": [], "dock_vrr": False, "pad_off": [], "dock_vrr_screen": None, "screen_off": False, "home_quiet": False, "cpu_boost": "on", "gpu_min": 0, "gpu_before": None, "dock": dict(DEFAULT_DOCK), "home_freeze": False, "badge": True, "look": False, "collections": [], "auto_update": False, "bad_update": None, "picture": dict(picture.NEUTRAL), "picture_own": None, "picture_is_own": False, "wake": False, "quiet_sleep": dict(quiet_sleep.OFF), "clock": True, "hibernate": 0, "buttons": None, "back_before": {}, "profiles": {}, "before": None, "boost_left": False,
                          "custom": {"watts": 15, "boost": 15, "speed": "balanced"}, "fan": "auto", "curve": list(curve.DEFAULT), "boot": None, "stock": None}
         self.meter, self.gpu, self.boost_error = power.Meter(), power.Graphics(), None
         self.clock_error = None
@@ -1059,6 +1059,17 @@ class Plugin:
         self.settings["badge"] = bool(on)
         self._save()
         return {"ok": True, "error": None}
+
+    async def set_look(self, on):
+        """The Atlas 8 in Steam's controller test; the panel does it."""
+        if not self.supported:
+            return {"ok": False, "error": "not supported"}
+        self.settings["look"] = bool(on)
+        self._save()
+        return {"ok": True, "error": None}
+
+    async def get_look(self):
+        return self.supported and self.settings["look"]
 
     async def xess_badge(self, appid):
         """For the badge on a game's page in Steam."""
