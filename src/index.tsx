@@ -445,7 +445,7 @@ function Look() {
     <PanelSection title="Steam">
       <PanelSectionRow>
         <ToggleField label="Show the Atlas 8" checked={!!on} disabled={on === null} onChange={change}
-          description="Steam calls the controller Predator Atlas 8 and shows the device in its controller test, with its own button symbols. Games and layouts still see an Xbox Elite 2 controller, and one you connect yourself gets the same symbols." />
+          description="Steam calls the controller Predator Atlas 8 and shows the device in its controller test, in button layouts and while a game starts, with its own button symbols. Games and layouts still see an Xbox Elite 2 controller, and one you connect yourself gets the same look." />
       </PanelSectionRow>
     </PanelSection>
   );
