@@ -2,6 +2,11 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.42.207
+
+- **Show the Atlas 8** now also works in Steam's button layouts, before and during a game, and in the animation while a game starts. The layout pages no longer list P2, P4 and Share, which the Atlas doesn't have.
+- Fixed: in the controller test, Guide could light up for a moment before the Predator button.
+
 ## 0.42.206
 
 - New in Controls, under Steam, off by default: **Show the Atlas 8**. Steam then calls the controller Predator Atlas 8 instead of Xbox Elite 2, and its controller test shows a drawing of the Atlas, where the Predator button lights up as itself. Guide, M1 and M2 get their own symbols. Games and controller layouts still see an Xbox Elite 2.
