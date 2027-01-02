@@ -2,6 +2,10 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.42.209
+
+- Fixed: with **Show the Atlas 8**, Steam's button layouts left out Share. That is what holding the Predator button does, so it is back, with a symbol of its own.
+
 ## 0.42.208
 
 - Fixed: after a start of the plugin, **M1 and M2** sometimes did what they do from the factory, although other buttons were chosen for them.
