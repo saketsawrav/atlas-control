@@ -380,6 +380,34 @@ class BackKeys(Case):
         FakePad.fails = True
         self.plugin._write_back([])
 
+    def test_start(self):
+        """The check for a reconnected controller comes while the buttons are being set."""
+        async def start(mapping):
+            self.plugin.light_lock = asyncio.Lock()
+            self.plugin.settings["buttons"] = mapping
+            async with self.plugin.light_lock:  # the lights are being set
+                chosen = asyncio.create_task(self.plugin._set_back(["RightPaddle1", "LeftPaddle1"]))
+                await asyncio.sleep(0)
+                again = asyncio.create_task(self.plugin._set_back())
+                await asyncio.sleep(0)
+            await asyncio.gather(chosen, again)
+
+        asyncio.run(start({"RightPaddle1": "South", "LeftPaddle1": "East"}))
+        self.assertEqual(FakePad.values, main.BACK_KEYS)
+
+    def test_reconnect(self):
+        async def again(mapping, wanted=None):
+            self.plugin.light_lock, self.plugin.back_wanted = asyncio.Lock(), wanted
+            self.plugin.settings["buttons"] = mapping
+            await self.plugin._set_back()
+
+        asyncio.run(again({"RightPaddle1": "South"}))  # not set yet since the start
+        self.assertEqual(FakePad.values, self.theirs)
+        asyncio.run(again({"RightPaddle1": "South"}, ["RightPaddle1"]))
+        self.assertEqual(FakePad.values["RightPaddle1"], main.BACK_KEYS["RightPaddle1"])
+        asyncio.run(again(None))  # left by a plugin that was not stopped properly
+        self.assertEqual((FakePad.values, self.plugin.settings["back_before"]), (self.theirs, {}))
+
 
 class FakeBus:
     log = []

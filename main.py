@@ -439,6 +439,7 @@ class Plugin:
         self.lock = asyncio.Lock()
         self.path = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
         self.light_lock, self.light_change = asyncio.Lock(), asyncio.Lock()
+        self.back_wanted = None  # the remapped ones of M1 and M2, None until they are set
         self.ambient = ambient.Ambient(decky.DECKY_USER, self.light_lock, RingLights)
         self.nap = ambient.Nap(self.ambient, self._ambient_again, lambda text: decky.logger.info("sleep: %s", text))
         self.xess = Xess(decky.DECKY_USER, decky.DECKY_USER_HOME, decky.DECKY_PLUGIN_SETTINGS_DIR,
@@ -610,7 +611,7 @@ class Plugin:
                     if found and shake:
                         shake -= 1
                         await self._apply_rumble()
-                        await self._set_back([b for b in buttons.back.config if b in BACK_KEYS])
+                        await self._set_back()
                         shake = 0
                 except Exception as e:
                     decky.logger.warning("vibration: %s", e)
@@ -811,10 +812,15 @@ class Plugin:
         if not wanted:
             self._keep("back_before", {})
 
-    async def _set_back(self, wanted):
-        """M1 and M2 send keys of their own while they are remapped; atlas_back listens to them."""
+    async def _set_back(self, wanted=None):
+        """M1 and M2 send keys of their own while they are remapped; atlas_back listens to them.
+        Without wanted: the same as last time, for a controller that connected again."""
         async with self.light_lock:  # the same connection as the lights
-            await asyncio.to_thread(self._write_back, wanted)
+            if wanted is not None:
+                self.back_wanted = wanted
+            elif self.back_wanted is None and self._now("buttons"):
+                return  # the plugin just started, _watch_buttons sets them in a moment
+            await asyncio.to_thread(self._write_back, self.back_wanted or [])
 
     async def set_rumble(self, percent, soft):
         percent, soft = int(percent), int(soft)
