@@ -48,11 +48,11 @@ Steam sees the built-in controller as an Xbox Elite 2. With **Show the Atlas 8**
 
 - Steam calls the controller **Predator Atlas 8**.
 - The controller test shows a drawing of the Atlas, where the Predator button lights up as itself instead of as Guide and A, and lists M1 and M2 by name.
-- **View Layout** shows the Atlas, also in the Steam menu during a game. The layout pages leave out P2, P4 and Share, which the Atlas doesn't have.
+- **View Layout** shows the Atlas, also in the Steam menu during a game. The layout pages leave out P2 and P4, which the Atlas doesn't have. Holding the Predator button is what Steam calls Share, and has a symbol of its own there.
 - The animation while a game starts shows the Atlas, as long as you use its own controller.
 - Steam shows the Atlas symbols for Guide, M1 and M2.
 
-A real Xbox Elite 2 controller gets the same symbols and layout pages, so two of its four paddles and Share are left out while this is on. The window for choosing several buttons at once still shows an Xbox controller.
+A real Xbox Elite 2 controller gets the same symbols and layout pages, so two of its four paddles are left out while this is on. The window for choosing several buttons at once still shows an Xbox controller.
 
 What a layout gives M1 and M2 only works when they are set to **M1 (for Steam Input)** and **M2 (for Steam Input)** under [Change buttons](#change-buttons).
 

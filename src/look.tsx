@@ -31,6 +31,7 @@ const GUIDE_FRAME = "M-7.600 -5.300H1.500L7.600 5.300H-2.100Z";
 const GUIDE_FILLED = "M-3 -5.300H1.500L7.600 5.300H3Z";
 const VIEW = "M-3.500 -.200A2.200 2.200 0 0 1 -1.300 -2.400H6.300A2.200 2.200 0 0 1 8.500 -.200V5.300A2.200 2.200 0 0 1 6.300 7.500H-1.300A2.200 2.200 0 0 1 -3.500 5.300ZM4.300 -5.400A2.200 2.200 0 0 0 2.100 -7.500H-6.300A2.200 2.200 0 0 0 -8.500 -5.300V-.200A2.200 2.200 0 0 0 -6.300 2";
 const PREDATOR_HALF = "M-6.300 -7.200L-5 -4.400L-2.300 -1.800L-1.300 -4.200L-.350 -4.900V3.900L-1.700 5.100L-2.600 7.200H-3.300L-3.450 .850L-4.400 -1.050V.950L-3.600 2.300L-3.800 3.450L-4.400 3.200L-6.300 1.400L-6.500 0Z";
+const PREDATOR = `<path d="${PREDATOR_HALF}"/><path d="${PREDATOR_HALF}" transform="scale(-1 1)"/>`;
 const MENU = "M-7.500 -5H7.500M-7.500 0H7.500M-7.500 5H7.500";
 
 type Live = Record<string, any>;
@@ -87,7 +88,7 @@ function atlas(p: Live) {
     '<circle cx="449" cy="555" r="60" opacity=".6"/><path d="M449 512V528M449 582V598M406 555H422M476 555H492"/>' +
     pill(479, 295, "highlightGuide", `<path d="${GUIDE_FRAME}"/><path d="${GUIDE_FILLED}" fill="currentColor"/>`) +
     pill(479, 380, "highlightSelect", `<path d="${VIEW}"/>`) +
-    pill(1486, 295, "highlightPredator", `<g fill="currentColor" stroke="none"><path d="${PREDATOR_HALF}"/><path d="${PREDATOR_HALF}" transform="scale(-1 1)"/></g>`) +
+    pill(1486, 295, "highlightPredator", `<g fill="currentColor" stroke="none">${PREDATOR}</g>`) +
     pill(1486, 380, "highlightStart", `<path d="${MENU}"/>`) +
     (p.film?.endsWith("_thumbstick_move") ? [] : FACE).map(([name, x, y, letter]) => `<g transform="translate(${x} ${y})"><circle r="27" ${lit(name)}/>${p.film ? "" : `<path d="${letter}"/>`}</g>`).join("");
 }
@@ -145,16 +146,21 @@ const picture = (width: number, inside: string) => url(`<svg xmlns="http://www.w
 const badge = (text: string) => picture(32, `<rect x="1" y="5" width="30" height="22" rx="7" fill="#fff"/><text x="16" y="21" text-anchor="middle" font-family="Motiva Sans,sans-serif" font-weight="700" font-size="14" fill="#000">${text}</text>`);
 const GUIDE = picture(32, '<circle cx="16" cy="16" r="15" fill="#fff"/>' +
   `<g transform="translate(16 16) scale(1.25)" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"><path d="${GUIDE_FRAME}"/><path d="${GUIDE_FILLED}" fill="#000"/></g>`);
+// Holding the Predator button is the Share button of other Xbox controllers
+const PREDATOR_HOLD = picture(32, `<circle cx="16" cy="11" r="11" fill="#fff"/><g transform="translate(16 11) scale(.95)">${PREDATOR}</g>` +
+  '<text x="16" y="31.500" text-anchor="middle" font-family="Motiva Sans,sans-serif" font-weight="700" font-size="9.500" fill="#fff">HOLD</text>');
+const IN_USE = "data-atlas-in-use"; // what other controllers also have only changes while the Atlas is used
 const image = (name: string) => `img[src$="/steaminputglyphs/${name}.svg"]`;
 const SECTION = ".DialogControlsSection";
 // A row or tile for a button in Steam's layout pages, and a line in the overview of a layout. Not the lists they are in
 const within = (levels: number, name: string) => `.Focusable:has(${">div:not(.Focusable)".repeat(levels)}>${image(name)})`;
 const row = (name: string) => within(5, name);
 const line = (name: string) => `.controller_xboxelite ${within(3, name)}`;
-const MISSING = ["xbox_p2", "xbox_p4"]; // the Atlas has two back buttons, and no Share. Other Xbox controllers do have Share
-const LAYOUT_HIDDEN = [...MISSING.flatMap((name) => [row(name), line(name)]), `${SECTION}:has(${image("xbox_p1")}) ${row("xbox_button_share")}`, line("xbox_button_share")].join();
+const MISSING = ["xbox_p2", "xbox_p4"]; // the Atlas has two back buttons
+const LAYOUT_HIDDEN = MISSING.flatMap((name) => [row(name), line(name)]).join();
 const HIDDEN = [...MISSING.map((name) => `${SECTION}>.Focusable:has(${image(name)})`), LAYOUT_HIDDEN];
 const CSS = `${image("xbox_p1")}{content:${badge("M1")}}${image("xbox_p3")}{content:${badge("M2")}}${image("xbox_button_logo")}{content:${GUIDE}}
+[${IN_USE}] ${image("xbox_button_share")}{content:${PREDATOR_HOLD}}
 ${HIDDEN.join()}{display:none}`;
 
 /** The Atlas 8 as a picture of its own */
@@ -162,7 +168,6 @@ const drawing = (colour: string, inside: string, viewBox: string = FRAME.viewBox
   url(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" color="${colour}" stroke="${colour}" fill="none" stroke-width="${FRAME.strokeWidth}" stroke-linecap="round" stroke-linejoin="round">${inside}</svg>`);
 
 const FILM_BOX = "225 144 1550 872"; // 16:9, like the films
-const IN_USE = "data-atlas-in-use"; // Steam has the same films for most other controllers
 const LAUNCH = Object.entries(films()).map(([name, moving]) => {
   const place = `[${IN_USE}] div:has(>video>source[src*="/${name}"])`;
   return `${place}{background:${drawing("#fff", atlas({ film: name }) + moving, FILM_BOX)} center/contain no-repeat}${place}>video{opacity:0}`;
