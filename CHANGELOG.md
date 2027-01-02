@@ -2,6 +2,10 @@
 
 Each version's section is shown as "What's new" on its GitHub release.
 
+## 0.42.208
+
+- Fixed: after a start of the plugin, **M1 and M2** sometimes did what they do from the factory, although other buttons were chosen for them.
+
 ## 0.42.207
 
 - **Show the Atlas 8** now also works in Steam's button layouts, before and during a game, and in the animation while a game starts. The layout pages no longer list P2, P4 and Share, which the Atlas doesn't have.
